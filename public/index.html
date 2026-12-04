@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lâche pas la Savonnette — Jeu en ligne entre amis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div id="bg-bubbles" class="bg-bubbles" aria-hidden="true"></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- HOME SCREEN -->
+  <main id="screen-home" class="screen active">
+    <div class="home-shell">
+      <header class="brand-header">
+        <div class="soap-logo-badge">
+          <span class="soap-shine"></span>
+          <h1>LÂCHE PAS LA SAVONNETTE</h1>
+        </div>
+        <p class="brand-tagline">
+          Il n’y a <strong>aucun gagnant</strong>… juste <strong>un seul perdant</strong> sous la douche.
+        </p>
+      </header>
+
+      <section class="panel profile-panel">
+        <label class="field-label" for="input-name">Ton blase de détenu</label>
+        <input id="input-name" class="text-input" type="text" maxlength="18" placeholder="Ex : Jojo l'Éponge" autocomplete="off" />
+
+        <div class="field-label" style="margin-top: 14px;">Choisis ta tête</div>
+        <div id="avatar-picker" class="avatar-grid"></div>
+      </section>
+
+      <div class="home-actions-grid">
+        <section class="panel action-box">
+          <h2>Nouvelle douche</h2>
+          <p>Crée un salon privé et envoie le code à 4 lettres à tes potes.</p>
+          <button id="btn-create" class="btn btn-pink btn-lg">🧼 Créer une session</button>
+        </section>
+
+        <section class="panel action-box">
+          <h2>Rejoindre les copains</h2>
+          <p>Entre le code de session donné par l’hôte.</p>
+          <div class="join-row">
+            <input id="input-code" class="code-input" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
+            <button id="btn-join" class="btn btn-orange btn-lg">Rejoindre</button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="home-footer">
+        <button id="btn-open-rules-home" class="btn btn-ghost">📖 Voir les règles officielles &amp; les cartes</button>
+      </footer>
+    </div>
+  </main>
+
+  <!-- LOBBY SCREEN -->
+  <main id="screen-lobby" class="screen">
+    <div class="lobby-shell">
+      <div class="lobby-topbar">
+        <button id="btn-leave-lobby" class="btn btn-ghost btn-sm">← Quitter le salon</button>
+        <button id="btn-open-rules-lobby" class="btn btn-ghost btn-sm">📖 Règles &amp; Cartes</button>
+      </div>
+
+      <section class="panel code-banner">
+        <div>
+          <div class="code-caption">CODE DE SESSION À DONNER À TES AMIS</div>
+          <div id="lobby-code" class="code-giant">----</div>
+        </div>
+        <div class="code-buttons">
+          <button id="btn-copy-code" class="btn btn-dark">📋 Copier le code</button>
+          <button id="btn-copy-link" class="btn btn-pink">🔗 Copier le lien d’invit’</button>
+        </div>
+      </section>
+
+      <div class="lobby-columns">
+        <section class="panel">
+          <div class="section-head">
+            <h2>Détenus dans le bloc (<span id="lobby-count">1</span>/8)</h2>
+            <span class="pill-hint">Idéal : 3 à 6 joueurs</span>
+          </div>
+          <div id="lobby-players" class="lobby-players-list"></div>
+
+          <div id="host-bot-row" class="bot-row hidden">
+            <button id="btn-add-bot" class="btn btn-ghost btn-sm">🤖 + Ajouter un Bot</button>
+          </div>
+        </section>
+
+        <section class="panel lobby-settings-panel">
+          <h2>Options du paquet</h2>
+
+          <label class="toggle-row">
+            <input id="opt-deathrow" type="checkbox" checked />
+            <div>
+              <div class="toggle-title">⚡ Extension « Couloir de la mort »</div>
+              <div class="toggle-desc">+18 cartes : Fouille au corps, Dernier repas, Chaise électrique, Au trou et 4 Savonnettes supplémentaires.</div>
+            </div>
+          </label>
+
+          <label class="toggle-row">
+            <input id="opt-director" type="checkbox" checked />
+            <div>
+              <div class="toggle-title">🎖️ Carte Promo « Le Directeur »</div>
+              <div class="toggle-desc">+1 carte d’autorité qui oblige tous les autres joueurs en lice à piocher 2 cartes.</div>
+            </div>
+          </label>
+
+          <div class="lobby-launch-area">
+            <button id="btn-start-game" class="btn btn-pink btn-xl hidden">🚿 OUVRIR LES DOUCHES !</button>
+            <div id="guest-waiting-msg" class="waiting-note hidden">
+              En attente du chef de bloc pour lancer la partie…
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- GAME SCREEN -->
+  <main id="screen-game" class="screen">
+    <div class="game-layout">
+      <!-- TOP BAR -->
+      <header class="game-topbar">
+        <div class="topbar-left">
+          <button id="game-code-chip" class="code-chip" title="Cliquer pour copier le lien d'invitation">
+            Salon <strong id="game-code-text">----</strong> 🔗
+          </button>
+          <span id="direction-badge" class="status-pill">↻ Sens horaire</span>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-mute" class="icon-btn" title="Activer / couper le son">🔊</button>
+          <button id="btn-open-rules-game" class="btn btn-ghost btn-sm">📖 Règles</button>
+          <button id="btn-leave-game" class="btn btn-ghost btn-sm">🚪 Quitter</button>
+        </div>
+      </header>
+
+      <!-- OPPONENTS ROW -->
+      <section id="opponents-bar" class="opponents-bar"></section>
+
+      <!-- CENTER TABLE -->
+      <section class="shower-table">
+        <div class="piles-zone">
+          <!-- DRAW PILE -->
+          <div class="pile-slot">
+            <div class="pile-label">PIOCHE</div>
+            <div id="draw-pile-visual" class="draw-pile-stack"></div>
+            <div id="deck-count" class="pile-count">0 cartes</div>
+          </div>
+
+          <!-- DISCARD PILE -->
+          <div class="pile-slot discard-slot">
+            <div class="pile-label">DÉFAUSSE</div>
+            <div id="discard-pile-visual" class="discard-pile-stage"></div>
+          </div>
+        </div>
+
+        <!-- ACTION LOG -->
+        <aside class="log-panel">
+          <div class="log-header">📜 Radio du Bloc</div>
+          <div id="log-list" class="log-list"></div>
+        </aside>
+      </section>
+
+      <!-- INTERACTIVE PROMPT / TARGETING TRAY -->
+      <section id="action-panel" class="action-panel"></section>
+
+      <!-- PLAYER ZONE -->
+      <section class="my-zone">
+        <div class="my-toolbar">
+          <div id="my-status-bar" class="my-status-bar"></div>
+          <div class="taunt-strip">
+            <button class="taunt-btn" data-taunt="🧼 J'ai zéro savon, promis !">🧼 Zéro savon</button>
+            <button class="taunt-btn" data-taunt="👀 Tu transpires beaucoup là…">👀 Louche</button>
+            <button class="taunt-btn" data-taunt="⚖️ Qui a un Avocat ?! Vite !">⚖️ Avocat !</button>
+            <button class="taunt-btn" data-taunt="😈 Tiens, cadeau du bloc B !">😈 Cadeau</button>
+            <button class="taunt-btn" data-taunt="😱 Pitié pas moi !!">😱 Pitié</button>
+            <button class="taunt-btn" data-taunt="😂 Ça glisse chef !">😂 Haha</button>
+          </div>
+        </div>
+
+        <div id="my-hand" class="my-hand"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- PARLOIR MODAL -->
+  <div id="modal-parloir" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>☎️ Parloir secret — Main de <span id="parloir-target-name"></span></h2>
+      </div>
+      <p class="modal-sub">
+        Clique sur <strong>1 carte adverse</strong> et <strong>1 de tes cartes</strong> pour les échanger, ou raccroche sans rien toucher.
+      </p>
+      <div class="parloir-section-title">Son jeu :</div>
+      <div id="parloir-target-cards" class="mini-card-row"></div>
+
+      <div class="parloir-section-title" style="margin-top: 14px;">Ta main :</div>
+      <div id="parloir-my-cards" class="mini-card-row"></div>
+
+      <div class="modal-actions">
+        <button id="btn-parloir-swap" class="btn btn-pink" disabled>🔄 Échanger ces 2 cartes</button>
+        <button id="btn-parloir-skip" class="btn btn-ghost">☎️ Raccrocher sans échanger</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOUILLE AU CORPS MODAL -->
+  <div id="modal-reveal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>🧤 Fouille au corps sur <span id="reveal-target-name"></span> !</h2>
+      </div>
+      <p id="reveal-summary-text" class="modal-sub"></p>
+      <div id="reveal-cards-list" class="reveal-badges-wrap"></div>
+      <div class="modal-actions">
+        <button id="btn-close-reveal" class="btn btn-dark">Compris !</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- END OF ROUND MODAL -->
+  <div id="modal-gameover" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide gameover-card">
+      <div id="gameover-headline" class="gameover-headline">🧼 SAVONNETTE LÂCHÉE !</div>
+      <div id="gameover-loser-box" class="gameover-loser-box"></div>
+      <div id="gameover-dropped-card" class="gameover-dropped-card"></div>
+
+      <h3 style="margin: 16px 0 8px;">Bilan de la douche</h3>
+      <div id="gameover-standings" class="gameover-standings"></div>
+
+      <div class="modal-actions">
+        <button id="btn-rematch" class="btn btn-pink btn-lg hidden">🧼 Relancer une manche (le perdant prend la Savonnette !)</button>
+        <button id="btn-back-lobby" class="btn btn-ghost hidden">⚙️ Options du salon</button>
+        <button id="btn-hide-gameover" class="btn btn-dark btn-sm">👁️ Voir la table</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES & CARD GALLERY MODAL -->
+  <div id="modal-rules" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide rules-modal">
+      <div class="modal-head">
+        <h2>📖 Règles officielles &amp; Cartes</h2>
+        <button id="btn-close-rules" class="icon-btn">✕</button>
+      </div>
+
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="tab-rules">Règles du jeu</button>
+        <button class="tab-btn" data-tab="tab-cards">Toutes les cartes (17)</button>
+      </div>
+
+      <div id="tab-rules" class="tab-content active">
+        <div class="rules-grid">
+          <div class="rule-block">
+            <h3>🎯 Un seul perdant !</h3>
+            <p>Dans <em>Lâche pas la savonnette</em>, personne ne gagne : le seul objectif est de <strong>ne pas être l’unique perdant</strong> !</p>
+          </div>
+          <div class="rule-block">
+            <h3>🍑 Mise en place</h3>
+            <p>Chaque joueur reçoit <strong>5 cartes</strong> (4 cartes à 6+ joueurs). Une <strong>Savonnette bonus</strong> est donnée au premier joueur (« Plus belles fesses du bloc », puis au perdant de la manche précédente).</p>
+          </div>
+          <div class="rule-block">
+            <h3>🃏 À ton tour</h3>
+            <p>Joue <strong>1 seule carte</strong> de ta main et applique son effet. <strong>On ne pioche jamais à son tour</strong> (sauf si une carte t’y oblige). Si l’effet d’une carte est impossible à appliquer, tu peux quand même la poser : son effet est simplement ignoré.</p>
+          </div>
+          <div class="rule-block">
+            <h3>🛡️ Être « En sécurité »</h3>
+            <p>Dès que ta main tombe à <strong>0 carte</strong>, tu es <strong>En sécurité</strong> ! Plus personne ne peut te cibler… <strong>SAUF</strong> avec la redoutable carte <strong>Avocat</strong>, qui te ramène avec 5 cartes !</p>
+          </div>
+          <div class="rule-block">
+            <h3>🧼 Comment on perd ?</h3>
+            <p>Tu perds immédiatement la manche si tu es <strong>forcé de jouer une Savonnette</strong> (interdit d’en jouer une tant qu’il te reste une autre carte !) OU si tu es le <strong>dernier joueur encore en lice</strong>. Si la pioche est vide, on ne remélange pas !</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-cards" class="tab-content">
+        <div id="rules-card-gallery" class="card-gallery"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

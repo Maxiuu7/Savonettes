@@ -1,0 +1,17 @@
+{
+  "name": "lache-pas-la-savonnette",
+  "version": "1.0.0",
+  "description": "Jeu de cartes multijoueur en ligne inspiré de Lâche pas la savonnette",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/game.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
