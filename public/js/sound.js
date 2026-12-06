@@ -57,6 +57,14 @@ class SoundFX {
     this.tone(620, 0.05, 'sine', 0.08, 0.04, 380);
   }
 
+  cardDraw() {
+    this.tone(340, 0.06, 'sine', 0.1, 0, 580);
+  }
+
+  cardGive() {
+    this.tone(480, 0.09, 'triangle', 0.11, 0, 300);
+  }
+
   yourTurn() {
     this.tone(523.25, 0.12, 'triangle', 0.14, 0);
     this.tone(659.25, 0.18, 'triangle', 0.16, 0.11);

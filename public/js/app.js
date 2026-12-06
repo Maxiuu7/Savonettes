@@ -1,4 +1,4 @@
-import { getCardArtSvg, getCardBackSvg } from './art.js';
+import { getCardArtHtml, getCardBackSvg, getAvatarSvg, getAvatarLabel } from './art.js';
 import { sfx } from './sound.js';
 
 const socket = window.io();
@@ -6,35 +6,66 @@ const socket = window.io();
 const AVATARS = ['🧼', '🪒', '⛓️', '🦆', '🪠', '🚬', '👨‍⚖️', '🚨', '🧽', '🐀'];
 
 const STATIC_CATALOG = [
-  { type: 'soap', name: 'Savonnette', category: 'danger', badge: 'DANGER FATAL', effectText: 'Jouable uniquement en dernier recours. Si tu la poses, tu perds immédiatement !', quote: '« Houston, on a glissé. »' },
-  { type: 'lawyer', name: 'Avocat', category: 'special', badge: 'COUP DE MAÎTRE', effectText: 'Cible un joueur « En sécurité » : il revient en jeu et pioche 5 cartes !', quote: '« Vice de procédure ! Retour en cellule. »' },
-  { type: 'snitch', name: 'Balance', category: 'exchange', badge: 'TRAHISON', effectText: 'Glisse secrètement 1 carte de ta main à un adversaire.', quote: '« C’est pas à moi chef, c’est à lui ! »' },
-  { type: 'easy_prey', name: 'Proie facile', category: 'attack', badge: 'COUP BAS', effectText: 'Choisis un adversaire : il pioche 2 cartes.', quote: '« Tiens le bleu, porte mes plateaux. »' },
-  { type: 'smokes', name: 'Clopes', category: 'exchange', badge: 'TROC LOUCHE', effectText: 'Donne 1 carte de ta main à un adversaire contre 1 carte au hasard de la sienne.', quote: '« Deux mentholées contre ta carte… »' },
-  { type: 'gun', name: 'Flingue', category: 'attack', badge: 'BRAQUAGE', effectText: 'Échange toute ta main avec celle d’un adversaire (sans effet si ta main est vide).', quote: '« Tes cartes ou ton flan au caramel ! »' },
-  { type: 'sewage', name: "Remontée d'égouts", category: 'chaos', badge: 'PANIQUE', effectText: 'Tous les joueurs en lice passent 1 carte de leur choix à leur voisin.', quote: '« Alerte marée brune au bloc D ! »' },
-  { type: 'maton', name: 'Maton corrompu', category: 'tactic', badge: 'CONTRE-SENS', effectText: 'Inverse le sens du jeu et le joueur suivant pioche 1 carte.', quote: '« Vingt balles et je change le sens de la ronde. »' },
-  { type: 'tunnel', name: "Tunnel d'évasion", category: 'tactic', badge: 'CAVALE', effectText: 'Défausse gratuitement 1 autre carte de ta main (hors Savonnette !).', quote: '« Six ans avec une cuillère en plastique… »' },
-  { type: 'shank', name: 'Coup de surin', category: 'attack', badge: 'EMBUSCADE', effectText: 'Choisis un adversaire : il pioche 1 carte et c’est immédiatement à lui de jouer !', quote: '« À toi l’honneur, mon ami ! »' },
-  { type: 'parloir', name: 'Parloir', category: 'exchange', badge: 'ESPIONNAGE', effectText: 'Regarde la main d’un adversaire et échange, si tu veux, 1 carte précise avec lui.', quote: '« Cinq minutes derrière la vitre… »' },
-  { type: 'alibi', name: 'Alibi béton', category: 'tactic', badge: 'PROFIL BAS', effectText: 'Pose cette carte tranquillement sans faire de vagues.', quote: '« J’étais à l’atelier macramé, chef ! »' },
-  { type: 'strip_search', name: 'Fouille au corps', category: 'attack', badge: 'COULOIR DE LA MORT', effectText: 'Révèle la main d’un adversaire à tous ! Il pioche 1 carte par Savonnette trouvée (min. 1).', quote: '« Toussez deux fois et videz vos poches ! »' },
-  { type: 'last_meal', name: 'Dernier repas', category: 'attack', badge: 'COULOIR DE LA MORT', effectText: 'Choisis un adversaire : il pioche 3 cartes d’un coup !', quote: '« Double ration de fayots ! »' },
-  { type: 'electric_chair', name: 'La chaise électrique', category: 'chaos', badge: 'COULOIR DE LA MORT', effectText: 'Toutes les mains des joueurs en lice sont mélangées et redistribuées.', quote: '« BZZZZT ! Vous avez oublié de mouiller l’éponge ! »' },
-  { type: 'solitary', name: 'Au trou', category: 'attack', badge: 'COULOIR DE LA MORT', effectText: 'Un adversaire passe son prochain tour et reçoit 1 carte au hasard de ta main.', quote: '« Trente jours à l’ombre ! »' },
-  { type: 'director', name: 'Le Directeur', category: 'special', badge: 'CARTE PROMO', effectText: 'Tous les autres joueurs en lice piochent 2 cartes chacun !', quote: '« Silence dans les rangs, tout le monde trinque ! »' },
+  { type: 'soap', name: 'Savonnette (×7 base / +4 ext.)', category: 'soap', soapStamp: 'RAMASSE-MOI', effectText: 'Jouable uniquement en dernier recours. Si tu es forcé de la poser, tu perds immédiatement !', quote: '« Houston, on a glissé. »' },
+  { type: 'easy_prey', name: 'Proie facile (×6)', category: 'plum', effectText: 'Piochez une carte.', quote: '« Un joli p’tit blanc comme toi dans une prison d’État… »' },
+  { type: 'chain_gang', name: 'Chain Gang (×4)', category: 'plum', effectText: 'Piochez 2 cartes puis regardez-les, gardez-en une et donnez l’autre à un joueur.', quote: '« Tu seras toujours mon frère. »' },
+  { type: 'sanitary_inspection', name: 'Inspection sanitaire (×2)', category: 'plum', effectText: 'Cherchez une carte Savonnette dans la pioche. Révélez-la et ajoutez-la à votre main. Puis, mélangez la pioche.', quote: '« On est venus, on a vu… »' },
+  { type: 'jackhammer', name: 'Le Marteau-piqueur (×1)', category: 'plum', effectText: 'Piochez 3 cartes.', quote: '« Dieu aurait pitié, lui non ! »' },
+  { type: 'oops', name: 'Oups ! (×1)', category: 'plum', effectText: 'Lorsque vous jouez cette carte, vous pouvez défausser une carte Savonnette de votre main sans perdre ni mettre fin au jeu.', quote: '« Oups, elle a glissé dans le siphon ! »' },
+  { type: 'shank', name: 'Surin (×4)', category: 'red', effectText: 'Ciblez un autre joueur : ce dernier pioche 1 carte.', quote: '« Ça s’enfonce comme dans du beurre. »' },
+  { type: 'gun', name: 'Flingue (×2)', category: 'red', effectText: 'Ciblez un autre joueur : ce dernier pioche 2 cartes.', quote: '« Une balle dit toujours la vérité. »' },
+  { type: 'shotgun', name: 'Fusil à pompe (×1)', category: 'red', effectText: 'Ciblez un autre joueur : ce dernier pioche 3 cartes.', quote: '« Moi je ne vous reconnais aucune autorité ! »' },
+  { type: 'snitch', name: 'Balance (×5)', category: 'blue', effectText: 'Donnez 1 carte de votre main à un autre joueur.', quote: '« Moi je suis le gars qui fait son boulot. »' },
+  { type: 'double_agent', name: 'Agent double (×3)', category: 'blue', effectText: 'Donnez 1 ou 2 cartes de votre main à un autre joueur.', quote: '« Le FBI c’est comme les champignons… »' },
+  { type: 'close_protection', name: 'Protection rapprochée (×1)', category: 'blue', effectText: 'Choisissez 1 à 3 cartes de votre main. Répartissez-les comme bon vous semble entre les autres joueurs.', quote: '« Protège cette entrée ! »' },
+  { type: 'smokes', name: 'Clopes (×5)', category: 'khaki', effectText: 'Choisissez 1 carte de votre main : échangez-la avec une carte prise au hasard dans la main d’un autre joueur.', quote: '« Qu’allez-vous faire, m’inculper pour fumage ? »' },
+  { type: 'drugs', name: 'Drogue (×4)', category: 'khaki', effectText: 'Choisissez 1 à 3 cartes de votre main. Échangez-les avec un autre joueur, en piochant le même nombre de cartes au hasard dans sa main.', quote: '« Il ne faut jamais tourner le dos à un drogué. »' },
+  { type: 'big_boss', name: 'Big Boss (×1)', category: 'boss', effectText: 'Échangez toute votre main avec celle d’un autre joueur, quel que soit le nombre de cartes.', quote: '« C’est vous qui êtes enfermés avec moi ! »' },
+  { type: 'cop', name: 'Flic (×4)', category: 'yellow', effectText: 'Choisissez un joueur (vous compris) : ce dernier passera son prochain tour.', quote: '« Vas-y, fais-moi plaisir ! »' },
+  { type: 'lawyer', name: 'Avocat (×3 base / +1 ext.)', category: 'yellow', effectText: 'Ciblez un autre joueur qui n’a plus de cartes. Ce dernier pioche 5 nouvelles cartes et revient dans le jeu.', quote: '« La culpabilité, c’est un lourd fardeau. »' },
+  { type: 'judge', name: 'Juge (×1)', category: 'yellow', effectText: 'Choisissez une carte dans la pioche et mélangez la pioche. Puis jouez immédiatement la carte choisie.', quote: '« Qu’est-il arrivé à votre nez ? — Je l’ai jugé. »' },
+  { type: 'sewage', name: "Remontée d'égouts (×1)", category: 'indigo', effectText: 'Choisissez une carte dans la défausse et jouez-la immédiatement.', quote: '« J’ai des mains faites pour l’or… »' },
+  { type: 'magic_ball', name: 'Boule magique (×1)', category: 'indigo', effectText: 'Choisissez un joueur (vous compris) : ce dernier mélange sa main dans la pioche. Puis, il pioche 5 cartes.', quote: '« Je ne lui prédis pas un grand avenir. »' },
+  { type: 'death_row_guy', name: 'Condamné à mort (vivant) (×1)', category: 'indigo', effectText: 'Choisissez un joueur (vous compris) : tout le monde lui donne ses cartes Savonnette.', quote: '« T’as pas une gueule de porte-bonheur ! »' },
+  { type: 'not_a_soap', name: 'Protection (×1)', category: 'indigo', effectText: 'Ceci n’est pas une savonnette. Placez une carte Savonnette de votre main face cachée sur le sommet de la pioche.', quote: '« Je n’ai confiance qu’en deux hommes… »' },
+  { type: 'strip_search', name: 'Fouille au corps (×4 ext.)', category: 'teal', effectText: 'Volez une carte au hasard dans la main d’un autre joueur.', quote: '« Vous voulez un whisky ? — Juste un doigt. »' },
+  { type: 'robin_fingers', name: 'Robin des Doigts (×1 ext.)', category: 'teal', effectText: 'Regardez la main d’un autre joueur et volez-lui une carte de votre choix.', quote: '« Des doigts de fée derrière les barreaux. »' },
+  { type: 'last_meal', name: 'Dernier Repas (×1 ext.)', category: 'indigo', effectText: 'Annoncez une carte du jeu. Tous les joueurs ayant cette carte en main doivent vous en donner un exemplaire.', quote: '« Ce soir nous dînerons en enfer ! »' },
+  { type: 'solitary', name: 'Au trou ! (×4 ext.)', category: 'red', effectText: 'Annulez l’effet d’une carte ! (y compris une Savonnette). Jouable immédiatement après une autre carte, même hors tour.', quote: '« Trente jours de mitard ! »' },
+  { type: 'electric_chair', name: 'La Chaise électrique (×1 ext.)', category: 'hazard', effectText: 'Chaque joueur choisit un autre joueur et lui donne toutes ses Savonnettes (sauf celles reçues ce tour).', quote: '« Il a oublié de mouiller l’éponge… »' },
+  { type: 'swiss_shank', name: 'Surin Suisse (×1 ext.)', category: 'indigo', effectText: 'Tout le monde pioche une carte.', quote: '« Deux fois plus de rapidité ! »' },
+  { type: 'director', name: 'Le Directeur (×1 ext.)', category: 'yellow', effectText: 'Choisissez une carte dans la pioche et donnez-la à un autre joueur. Puis mélangez la pioche.', quote: '« Mettez votre confiance en Dieu… »' },
 ];
+
+// sort by card family, soaps always last
+const SORT_ORDER = { yellow: 1, blue: 2, khaki: 3, boss: 4, red: 5, plum: 6, teal: 7, indigo: 8, hazard: 8, soap: 9 };
+const SPEED_CYCLE = ['slow', 'normal', 'fast'];
+const SPEED_LABELS = { slow: 'Lent', normal: 'Normal', fast: 'Rapide' };
 
 const state = {
   token: localStorage.getItem('savon_token') || '',
   name: localStorage.getItem('savon_name') || '',
   avatar: localStorage.getItem('savon_avatar') || '🧼',
+  sortHand: localStorage.getItem('savon_sort') === '1',
   room: null,
   draft: null,
-  parloirPick: { giveCardId: null, takeCardId: null },
-  lastSeenRevealId: null,
+  deckTrapped: false,
   lastTurnKey: null,
   lastGameStatus: null,
+  lastAnimatedSeq: null,
+  lastClickedCardPoint: null,
+  trackedRound: null,
+  knownHandIds: new Set(),
+  freshCardIds: new Set(),
+  calloutTimer: null,
+  recapSeqShown: null,
+  recapOpenTimer: null,
+  recapTickTimer: null,
+  recapUnlockAt: 0,
+  voteDeadlineLocal: 0,
+  voteTickTimer: null,
+  rouletteTimer: null,
+  voteResolvedRound: null,
   gameoverHidden: false,
   tauntTimers: {},
 };
@@ -55,7 +86,7 @@ function showToast(msg) {
   el.className = 'toast';
   el.textContent = msg;
   wrap.appendChild(el);
-  setTimeout(() => el.remove(), 4200);
+  setTimeout(() => el.remove(), 3800);
 }
 
 function switchScreen(screenId) {
@@ -72,26 +103,11 @@ function saveProfile() {
   localStorage.setItem('savon_avatar', state.avatar);
 }
 
-function initBubbles() {
-  const wrap = $('bg-bubbles');
-  for (let i = 0; i < 18; i++) {
-    const b = document.createElement('span');
-    b.className = 'bubble-dot';
-    const size = 14 + Math.random() * 34;
-    b.style.width = `${size}px`;
-    b.style.height = `${size}px`;
-    b.style.left = `${Math.random() * 100}%`;
-    b.style.animationDuration = `${9 + Math.random() * 12}s`;
-    b.style.animationDelay = `${Math.random() * 10}s`;
-    wrap.appendChild(b);
-  }
-}
-
 function initAvatarPicker() {
   const picker = $('avatar-picker');
   picker.innerHTML = AVATARS.map(
     (av) =>
-      `<button type="button" class="avatar-choice ${av === state.avatar ? 'selected' : ''}" data-avatar="${av}">${av}</button>`
+      `<button type="button" class="avatar-choice ${av === state.avatar ? 'selected' : ''}" data-avatar="${av}">${getAvatarSvg(av)}<span class="avatar-choice-name">${esc(getAvatarLabel(av))}</span></button>`
   ).join('');
 
   picker.addEventListener('click', (e) => {
@@ -105,17 +121,34 @@ function initAvatarPicker() {
   });
 }
 
-function renderCardHtml(card, extraClasses = '', lockRibbon = '') {
+function renderCardHtml(card, extraClasses = '', lockRibbon = '', freshLabel = '', inlineStyle = '') {
+  const isSoap = card.type === 'soap';
+  const category = isSoap ? 'soap' : card.category;
+  const styleAttr = inlineStyle ? `style="${inlineStyle}"` : '';
+  const ribbons = `
+    ${freshLabel ? `<span class="card-fresh-ribbon ${isSoap ? 'fresh-soap' : ''}">${esc(freshLabel)}</span>` : ''}
+    ${lockRibbon ? `<span class="card-lock-ribbon">${esc(lockRibbon)}</span>` : ''}`;
+
+  // soap cards are full-bleed pink with the variant name stamped on the bar
+  if (isSoap) {
+    return `
+      <div class="game-card cat-soap ${extraClasses}" data-card-id="${esc(card.id || '')}" title="${esc(card.effectText)}" ${styleAttr}>
+        <div class="soap-full-bleed">
+          ${getCardArtHtml('soap')}
+          <span class="soap-top-pill">SAVONNETTE</span>
+          <span class="soap-bar-stamp">${esc(card.soapStamp || 'SAVONNETTE')}</span>
+          <span class="soap-bottom-rule">Dernier recours : si tu la poses, tu perds !</span>
+        </div>
+        ${ribbons}
+      </div>
+    `;
+  }
+
   return `
-    <div class="game-card cat-${esc(card.category)} ${extraClasses}" data-card-id="${esc(card.id || '')}">
-      <div class="card-header">
-        <span class="card-badge">${esc(card.badge || '')}</span>
-        <span class="card-title">${esc(card.name)}</span>
-      </div>
-      <div class="card-art">
-        ${getCardArtSvg(card.type, card.variant || 0)}
-      </div>
-      ${lockRibbon ? `<span class="card-lock-ribbon">${esc(lockRibbon)}</span>` : ''}
+    <div class="game-card cat-${esc(category)} ${extraClasses}" data-card-id="${esc(card.id || '')}" ${styleAttr}>
+      <span class="card-title-tab" title="${esc(card.name)}">${esc(card.name)}</span>
+      <div class="card-art">${getCardArtHtml(card.type)}</div>
+      ${ribbons}
       <div class="card-body">
         <div class="card-effect">${esc(card.effectText)}</div>
         ${card.quote ? `<div class="card-quote">${esc(card.quote)}</div>` : ''}
@@ -129,91 +162,433 @@ function populateRulesGallery() {
   gallery.innerHTML = STATIC_CATALOG.map((c, idx) => renderCardHtml({ ...c, id: `gal_${idx}`, variant: 0 })).join('');
 }
 
-// calculates what extra input a clicked card actually needs right now
+// UNO Animations
+function getAnchorPoint(key) {
+  let el = null;
+  if (key === 'deck') el = $('draw-pile-visual');
+  else if (key === 'discard') el = $('discard-pile-visual');
+  else if (state.room && key === state.room.meId) el = $('my-hand');
+  else if (key) el = document.querySelector(`[data-player-box="${CSS.escape(key)}"]`);
+
+  if (!el) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+function spawnShockwave(point, color = '#ff5ca1') {
+  const ring = document.createElement('div');
+  ring.className = 'shockwave-ring';
+  ring.style.left = `${point.x}px`;
+  ring.style.top = `${point.y}px`;
+  ring.style.borderColor = color;
+  $('fx-layer').appendChild(ring);
+  setTimeout(() => ring.remove(), 550);
+}
+
+function spawnFloatingDelta(point, label, cls = 'delta-draw') {
+  const badge = document.createElement('div');
+  badge.className = `floating-delta ${cls}`;
+  badge.style.left = `${point.x}px`;
+  badge.style.top = `${point.y}px`;
+  badge.textContent = label;
+  $('fx-layer').appendChild(badge);
+  setTimeout(() => badge.remove(), 1400);
+}
+
+function showUnoCallout(text) {
+  if (!text) return;
+  const el = $('uno-callout');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+
+  clearTimeout(state.calloutTimer);
+  state.calloutTimer = setTimeout(() => el.classList.add('hidden'), 1450);
+}
+
+function pulsePlayerBox(playerId) {
+  if (!playerId) return;
+  const el = document.querySelector(`[data-player-box="${CSS.escape(playerId)}"]`);
+  if (!el) return;
+  el.classList.remove('target-pulse');
+  void el.offsetWidth;
+  el.classList.add('target-pulse');
+}
+
+function spawnFlyingCard({ from, to, faceCard = null, delay = 0, duration = 500, onArrive = null }) {
+  setTimeout(() => {
+    const node = document.createElement('div');
+    node.className = 'flying-card';
+    node.innerHTML = faceCard ? renderCardHtml(faceCard) : `<div class="flying-card-back">${getCardBackSvg()}</div>`;
+
+    const sx = from.x - 56;
+    const sy = from.y - 80;
+    const ex = to.x - 56;
+    const ey = to.y - 80;
+    const mx = (sx + ex) / 2;
+    const my = Math.min(sy, ey) - 48;
+
+    $('fx-layer').appendChild(node);
+    const anim = node.animate(
+      [
+        { transform: `translate(${sx}px, ${sy}px) scale(0.75) rotate(-14deg)`, opacity: 0.95 },
+        { transform: `translate(${mx}px, ${my}px) scale(1.08) rotate(6deg)`, opacity: 1, offset: 0.52 },
+        { transform: `translate(${ex}px, ${ey}px) scale(0.9) rotate(-2deg)`, opacity: 0.98 },
+      ],
+      { duration, easing: 'cubic-bezier(0.2, 0.88, 0.25, 1)', fill: 'forwards' }
+    );
+
+    anim.onfinish = () => {
+      node.remove();
+      if (typeof onArrive === 'function') onArrive();
+    };
+  }, delay);
+}
+
+function animateEventTransfers(room, ev) {
+  if (!ev) return;
+  if (ev.callout) showUnoCallout(ev.callout);
+  if (ev.type === 'trap_deck') state.deckTrapped = true;
+  if (ev.type === 'draw' || ev.type === 'judge_picked' || ev.type === 'director_done') state.deckTrapped = false;
+
+  if (ev.type === 'skip' && ev.targetId) {
+    setTimeout(() => {
+      pulsePlayerBox(ev.targetId);
+      spawnFloatingDelta(getAnchorPoint(ev.targetId), 'STOP !', 'delta-skip');
+    }, 350);
+  }
+
+  if (!Array.isArray(ev.transfers)) return;
+  let extraIdx = 0;
+
+  for (const tr of ev.transfers) {
+    if (tr.kind === 'play') {
+      const fromPt =
+        tr.from === room.meId && state.lastClickedCardPoint
+          ? state.lastClickedCardPoint
+          : getAnchorPoint(tr.from);
+      const toPt = getAnchorPoint('discard');
+
+      spawnFlyingCard({
+        from: fromPt,
+        to: toPt,
+        faceCard: tr.card || null,
+        delay: 0,
+        duration: 440,
+        onArrive: () => {
+          sfx.cardPlay();
+          spawnShockwave(toPt, '#ff5ca1');
+          const stage = $('discard-pile-visual');
+          stage.classList.remove('discard-impact');
+          void stage.offsetWidth;
+          stage.classList.add('discard-impact');
+        },
+      });
+    } else if (tr.kind === 'to_deck') {
+      const fromPt = getAnchorPoint(tr.from);
+      const toPt = getAnchorPoint('deck');
+      spawnFlyingCard({
+        from: fromPt,
+        to: toPt,
+        faceCard: null,
+        delay: 360,
+        duration: 500,
+        onArrive: () => {
+          sfx.cardGive();
+          spawnShockwave(toPt, '#facc15');
+          spawnFloatingDelta(toPt, 'PIÉGÉE !', 'delta-skip');
+        },
+      });
+    } else if (tr.kind === 'draw') {
+      const count = Math.min(tr.count || 1, 5);
+      const fromKey = tr.from === 'discard' ? 'discard' : 'deck';
+      for (let i = 0; i < count; i++) {
+        spawnFlyingCard({
+          from: getAnchorPoint(fromKey),
+          to: getAnchorPoint(tr.to),
+          faceCard: null,
+          delay: 360 + (extraIdx + i) * 120,
+          duration: 480,
+          onArrive: () => {
+            sfx.cardDraw();
+            pulsePlayerBox(tr.to);
+            if (i === count - 1) {
+              spawnFloatingDelta(getAnchorPoint(tr.to), `+${tr.count} carte${tr.count > 1 ? 's' : ''}`, 'delta-draw');
+            }
+          },
+        });
+      }
+      extraIdx += count;
+    } else if (tr.kind === 'give') {
+      const count = Math.min(tr.count || 1, 4);
+      for (let i = 0; i < count; i++) {
+        spawnFlyingCard({
+          from: getAnchorPoint(tr.from),
+          to: getAnchorPoint(tr.to),
+          faceCard: null,
+          delay: 380 + (extraIdx + i) * 130,
+          duration: 520,
+          onArrive: () => {
+            sfx.cardGive();
+            pulsePlayerBox(tr.to);
+            if (i === count - 1) {
+              spawnFloatingDelta(
+                getAnchorPoint(tr.to),
+                `+${tr.count || 1} reçue${(tr.count || 1) > 1 ? 's' : ''}`,
+                'delta-give'
+              );
+            }
+          },
+        });
+      }
+      extraIdx += count;
+    }
+  }
+
+  state.lastClickedCardPoint = null;
+}
+
+// Draft builder for all authentic card types
 function buildDraftForCard(card, game, meId) {
   const myHand = game.myHand || [];
   const remaining = myHand.filter((c) => c.id !== card.id);
   const otherActive = game.players.filter((p) => p.id !== meId && p.cardCount > 0);
   const safeOpponents = game.players.filter((p) => p.id !== meId && p.isSafe);
+  const allActiveIfPlayed = game.players.filter((p) =>
+    p.id === meId ? remaining.length > 0 : p.cardCount > 0
+  );
 
   const draft = {
     cardId: card.id,
     card,
     needsTarget: false,
     validTargets: [],
-    needsOwnCard: false,
-    optionalOwnCard: false,
-    validOwnCards: [],
     targetId: null,
-    chosenCardId: null,
+    minOwnCards: 0,
+    maxOwnCards: 0,
+    onlySoaps: false,
+    chosenCardIds: [],
+    distributeTargets: {},
+    needsNamedType: false,
+    namedType: null,
     effectIgnored: false,
   };
 
-  if (card.type === 'lawyer') {
-    if (safeOpponents.length > 0) {
-      draft.needsTarget = true;
-      draft.validTargets = safeOpponents;
-      if (safeOpponents.length === 1) draft.targetId = safeOpponents[0].id;
-    } else {
-      draft.effectIgnored = true;
+  switch (card.type) {
+    case 'lawyer':
+      if (safeOpponents.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = safeOpponents;
+        if (safeOpponents.length === 1) draft.targetId = safeOpponents[0].id;
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'easy_prey':
+    case 'jackhammer':
+    case 'sanitary_inspection':
+      if (game.deckCount === 0) draft.effectIgnored = true;
+      break;
+
+    case 'chain_gang':
+      if (game.deckCount === 0) {
+        draft.effectIgnored = true;
+      } else if (game.deckCount >= 2 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+      }
+      break;
+
+    case 'shank':
+    case 'gun':
+    case 'shotgun':
+    case 'strip_search':
+    case 'robin_fingers':
+    case 'director':
+      if (otherActive.length > 0 && (card.type !== 'director' || game.deckCount > 0)) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'magic_ball':
+    case 'death_row_guy': {
+      const selfOrActive = game.players.filter((p) => p.id === meId || p.cardCount > 0);
+      if (selfOrActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = selfOrActive;
+        if (card.type === 'death_row_guy' && otherActive.length === 1) {
+          draft.targetId = otherActive[0].id;
+        } else if (selfOrActive.length === 1) {
+          draft.targetId = selfOrActive[0].id;
+        }
+      } else draft.effectIgnored = true;
+      break;
     }
-  } else if (['easy_prey', 'shank', 'strip_search', 'last_meal', 'solitary'].includes(card.type)) {
-    if (otherActive.length > 0) {
-      draft.needsTarget = true;
-      draft.validTargets = otherActive;
-      if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-    } else {
-      draft.effectIgnored = true;
+
+    case 'big_boss':
+      if (remaining.length > 0 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'cop':
+      if (allActiveIfPlayed.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = allActiveIfPlayed;
+        if (allActiveIfPlayed.length === 1) draft.targetId = allActiveIfPlayed[0].id;
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'snitch':
+    case 'smokes':
+      if (remaining.length > 0 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        draft.minOwnCards = 1;
+        draft.maxOwnCards = 1;
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+        if (remaining.length === 1) draft.chosenCardIds = [remaining[0].id];
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'double_agent':
+      if (remaining.length > 0 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        draft.minOwnCards = 1;
+        draft.maxOwnCards = Math.min(2, remaining.length);
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+        if (remaining.length === 1) draft.chosenCardIds = [remaining[0].id];
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'drugs':
+      if (remaining.length > 0 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        draft.minOwnCards = 1;
+        const firstTarget = otherActive[0];
+        draft.targetId = otherActive.length === 1 ? firstTarget.id : null;
+        draft.maxOwnCards = Math.min(3, remaining.length);
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'close_protection':
+      if (remaining.length > 0 && otherActive.length > 0) {
+        draft.needsTarget = true;
+        draft.validTargets = otherActive;
+        draft.minOwnCards = 1;
+        draft.maxOwnCards = Math.min(3, remaining.length);
+        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'oops':
+    case 'not_a_soap': {
+      const soaps = remaining.filter((c) => c.type === 'soap');
+      if (soaps.length > 0) {
+        draft.minOwnCards = 1;
+        draft.maxOwnCards = 1;
+        draft.onlySoaps = true;
+        draft.chosenCardIds = [soaps[0].id];
+      } else draft.effectIgnored = true;
+      break;
     }
-  } else if (['gun', 'parloir'].includes(card.type)) {
-    if (remaining.length > 0 && otherActive.length > 0) {
-      draft.needsTarget = true;
-      draft.validTargets = otherActive;
-      if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-    } else {
-      draft.effectIgnored = true;
-    }
-  } else if (['snitch', 'smokes'].includes(card.type)) {
-    if (remaining.length > 0 && otherActive.length > 0) {
-      draft.needsTarget = true;
-      draft.validTargets = otherActive;
-      draft.needsOwnCard = true;
-      draft.validOwnCards = remaining;
-      if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-      if (remaining.length === 1) draft.chosenCardId = remaining[0].id;
-    } else {
-      draft.effectIgnored = true;
-    }
-  } else if (card.type === 'tunnel') {
-    const nonSoaps = remaining.filter((c) => c.type !== 'soap');
-    if (nonSoaps.length > 0) {
-      draft.optionalOwnCard = true;
-      draft.validOwnCards = nonSoaps;
-    }
+
+    case 'last_meal':
+      if (otherActive.length > 0) {
+        draft.needsNamedType = true;
+        draft.namedType = 'snitch';
+      } else draft.effectIgnored = true;
+      break;
+
+    case 'judge':
+      if (game.deckCount === 0) draft.effectIgnored = true;
+      break;
   }
 
   return draft;
 }
 
-function isDraftReady(draft) {
+function getEffectiveMaxOwnCards(draft, game) {
+  if (!draft) return 0;
+  if (draft.card.type === 'drugs' && draft.targetId) {
+    const t = game.players.find((p) => p.id === draft.targetId);
+    if (t) return Math.min(draft.maxOwnCards, t.cardCount);
+  }
+  return draft.maxOwnCards;
+}
+
+function isDraftReady(draft, game) {
   if (!draft) return false;
+  if (draft.effectIgnored) return true;
   if (draft.needsTarget && !draft.targetId) return false;
-  if (draft.needsOwnCard && !draft.chosenCardId) return false;
+  if (draft.needsNamedType && !draft.namedType) return false;
+  const maxAllowed = getEffectiveMaxOwnCards(draft, game);
+  if (draft.minOwnCards > 0) {
+    if (draft.chosenCardIds.length < draft.minOwnCards || draft.chosenCardIds.length > maxAllowed) {
+      return false;
+    }
+  }
   return true;
 }
 
 function sendPlayDraft() {
-  if (!state.draft || !isDraftReady(state.draft)) return;
-  const payload = {
-    cardId: state.draft.cardId,
-    targetId: state.draft.targetId || undefined,
-    chosenCardId: state.draft.chosenCardId || undefined,
-  };
+  if (!state.draft || !state.room || !state.room.game) return;
+  const game = state.room.game;
+  if (!isDraftReady(state.draft, game)) return;
+
+  const d = state.draft;
+  const cardNode = document.querySelector(`#my-hand [data-card-id="${CSS.escape(d.cardId)}"]`);
+  if (cardNode) {
+    const r = cardNode.getBoundingClientRect();
+    state.lastClickedCardPoint = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  const payload = { cardId: d.cardId };
+  if (d.targetId) payload.targetId = d.targetId;
+  if (d.chosenCardIds.length === 1) payload.chosenCardId = d.chosenCardIds[0];
+  if (d.chosenCardIds.length > 0) payload.chosenCardIds = d.chosenCardIds;
+  if (d.needsNamedType) payload.namedType = d.namedType;
+
+  if (d.card.type === 'close_protection' && d.chosenCardIds.length > 0 && d.targetId) {
+    payload.assignments = d.chosenCardIds.map((cid) => ({
+      cardId: cid,
+      targetId: d.distributeTargets[cid] || d.targetId,
+    }));
+  }
+
+  state.freshCardIds.clear();
   socket.emit('play_card', payload, (res) => {
-    if (res && !res.ok) {
-      showToast(res.error || 'Action impossible.');
-    } else {
-      state.draft = null;
+    if (res && !res.ok) showToast(res.error || 'Action impossible.');
+    else state.draft = null;
+  });
+}
+
+function syncHandSlidebar(cardCount) {
+  const handEl = $('my-hand');
+  const sliderRow = $('hand-slider-row');
+  const slider = $('hand-slider');
+  const leftBtn = $('btn-hand-left');
+  const rightBtn = $('btn-hand-right');
+
+  requestAnimationFrame(() => {
+    const maxScroll = Math.max(0, handEl.scrollWidth - handEl.clientWidth);
+    const hasOverflow = maxScroll > 12;
+
+    sliderRow.classList.toggle('hidden', !hasOverflow);
+    leftBtn.classList.toggle('hidden', !hasOverflow);
+    rightBtn.classList.toggle('hidden', !hasOverflow);
+
+    if (hasOverflow) {
+      $('hand-count-label').textContent = `${cardCount} cartes ▶`;
+      slider.value = String(Math.round((handEl.scrollLeft / maxScroll) * 100));
     }
   });
 }
@@ -221,44 +596,35 @@ function sendPlayDraft() {
 function renderLobby() {
   const { room } = state;
   if (!room) return;
-
   const isHost = room.hostId === room.meId;
+
   $('lobby-code').textContent = room.code;
   $('lobby-count').textContent = String(room.lobbyPlayers.length);
 
   $('lobby-players').innerHTML = room.lobbyPlayers
     .map((p) => {
-      const crown = p.id === room.hostId ? '👑 ' : '';
+      const crown = p.id === room.hostId ? '<span class="mini-badge badge-loss">Chef</span> ' : '';
       const meTag = p.id === room.meId ? ' <span class="mini-badge badge-cards">Toi</span>' : '';
       const botTag = p.isBot ? ' <span class="mini-badge badge-cards">Bot</span>' : '';
-      const lossTag = p.losses > 0 ? ` <span class="mini-badge badge-loss">🧼 ${p.losses}</span>` : '';
-      const offlineTag = !p.connected && !p.isBot ? ' <span class="mini-badge badge-offline">Hors-ligne</span>' : '';
+      const lossTag = p.losses > 0 ? ` <span class="mini-badge badge-loss">${p.losses} défaite(s)</span>` : '';
+      const offlineTag = !p.connected && !p.isBot ? ' <span class="mini-badge badge-offline">Déco</span>' : '';
       const canRemove = isHost && p.id !== room.meId;
 
       return `
         <div class="lobby-player-row">
           <div class="lobby-player-left">
-            <span class="lobby-avatar">${esc(p.avatar)}</span>
+            <span class="lobby-avatar">${getAvatarSvg(p.avatar)}</span>
             <span>${crown}${esc(p.name)}${meTag}${botTag}${lossTag}${offlineTag}</span>
           </div>
-          ${
-            canRemove
-              ? `<button class="btn btn-ghost btn-sm js-kick" data-id="${esc(p.id)}">Retirer</button>`
-              : ''
-          }
+          ${canRemove ? `<button class="btn btn-paper btn-sm js-kick" data-id="${esc(p.id)}">Retirer</button>` : ''}
         </div>
       `;
     })
     .join('');
 
   $('host-bot-row').classList.toggle('hidden', !isHost || room.lobbyPlayers.length >= 8);
-
-  const deathRowChk = $('opt-deathrow');
-  const directorChk = $('opt-director');
-  deathRowChk.checked = !!room.settings.includeDeathRow;
-  directorChk.checked = !!room.settings.includeDirector;
-  deathRowChk.disabled = !isHost;
-  directorChk.disabled = !isHost;
+  $('opt-deathrow').checked = !!room.settings.includeDeathRow;
+  $('opt-deathrow').disabled = !isHost;
 
   const startBtn = $('btn-start-game');
   startBtn.classList.toggle('hidden', !isHost);
@@ -266,71 +632,94 @@ function renderLobby() {
   startBtn.textContent =
     room.lobbyPlayers.length < 2
       ? 'Il faut au moins 2 joueurs (ou ajoute un Bot)'
-      : `🚿 OUVRIR LES DOUCHES (${room.lobbyPlayers.length} joueurs)`;
-
+      : `OUVRIR LES DOUCHES (${room.lobbyPlayers.length} joueurs)`;
   $('guest-waiting-msg').classList.toggle('hidden', isHost);
 }
 
-function renderOpponents(room, game) {
-  const bar = $('opponents-bar');
+function renderSeatPod(p, room, game) {
+  const lobbyMeta = room.lobbyPlayers.find((lp) => lp.id === p.id);
+  const connected = lobbyMeta ? lobbyMeta.connected : true;
+  const losses = lobbyMeta ? lobbyMeta.losses : 0;
+  const isTurn = game.status === 'playing' && game.turnPlayerId === p.id;
+  const isHost = room.hostId === room.meId;
+
+  const fanCount = Math.min(p.cardCount, 5);
+  const fanHtml = Array.from({ length: fanCount }, () => '<span class="seat-mini-card"></span>').join('');
+
+  let statusBadge = '';
+  if (p.isSafe) statusBadge = '<span class="mini-badge badge-safe">SAUVÉ</span>';
+  else if (p.cardCount === 1) statusBadge = '<span class="mini-badge badge-uno-alert">1 CARTE !</span>';
+  else statusBadge = `<span class="mini-badge badge-cards">${p.cardCount} cartes</span>`;
+
+  return `
+    <div class="uno-seat ${isTurn ? 'active-turn' : ''} ${p.isSafe ? 'is-safe' : ''}" data-player-box="${esc(p.id)}">
+      <div class="seat-medallion">${getAvatarSvg(p.avatar)}</div>
+      <div class="seat-info">
+        <div class="seat-name">${esc(p.name)}</div>
+        <div class="seat-meta">
+          ${statusBadge}
+          ${p.skipped ? '<span class="mini-badge badge-skip">PASSE</span>' : ''}
+          ${losses > 0 ? `<span class="mini-badge badge-loss">${losses}✗</span>` : ''}
+          ${!p.isSafe ? `<span class="seat-fan">${fanHtml}</span>` : ''}
+          ${
+            isHost && !connected && !p.isBot
+              ? `<button class="btn btn-paper btn-sm js-bot-takeover" data-id="${esc(p.id)}" style="padding:1px 5px;font-size:0.62rem;">BOT</button>`
+              : ''
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// distributes opponents around Left, Top, Right of the UNO oval table clockwise
+function renderOpponentsAroundTable(room, game) {
   const players = game.players;
   const myIdx = players.findIndex((p) => p.id === room.meId);
+  const opps = [];
 
-  // arrange seats clockwise starting from the player on my left
-  const orderedOpponents = [];
-  if (myIdx === -1) {
-    orderedOpponents.push(...players);
-  } else {
+  if (myIdx === -1) opps.push(...players);
+  else {
     for (let i = 1; i < players.length; i++) {
-      orderedOpponents.push(players[(myIdx + i) % players.length]);
+      opps.push(players[(myIdx + i) % players.length]);
     }
   }
 
-  const isHost = room.hostId === room.meId;
+  let left = [];
+  let top = [];
+  let right = [];
 
-  bar.innerHTML = orderedOpponents
-    .map((p) => {
-      const lobbyMeta = room.lobbyPlayers.find((lp) => lp.id === p.id);
-      const connected = lobbyMeta ? lobbyMeta.connected : true;
-      const losses = lobbyMeta ? lobbyMeta.losses : 0;
-      const isTurn = game.status === 'playing' && game.turnPlayerId === p.id;
-      const starterTag = game.starterId === p.id ? '<span class="mini-badge badge-loss" title="1er joueur">🍑</span>' : '';
+  if (opps.length === 1) {
+    top = [opps[0]];
+  } else if (opps.length === 2) {
+    left = [opps[0]];
+    right = [opps[1]];
+  } else if (opps.length === 3) {
+    left = [opps[0]];
+    top = [opps[1]];
+    right = [opps[2]];
+  } else if (opps.length === 4) {
+    left = [opps[0]];
+    top = [opps[1], opps[2]];
+    right = [opps[3]];
+  } else {
+    // clockwise from bottom: bottom-left -> top-left -> top -> top-right -> bottom-right
+    left = [opps[1], opps[0]];
+    top = opps.slice(2, opps.length - 2);
+    right = opps.slice(opps.length - 2);
+  }
 
-      const fanCount = Math.min(p.cardCount, 7);
-      const fanHtml = Array.from({ length: fanCount }, () => '<span class="mini-back"></span>').join('');
-
-      return `
-        <div class="opponent-card ${isTurn ? 'active-turn' : ''} ${p.isSafe ? 'is-safe' : ''}" data-player-box="${esc(p.id)}">
-          <div class="opp-top">
-            <span class="opp-avatar">${esc(p.avatar)}</span>
-            <span class="opp-name">${esc(p.name)}</span>
-          </div>
-          <div class="opp-badges">
-            ${
-              p.isSafe
-                ? '<span class="mini-badge badge-safe">🛡️ EN SÉCURITÉ</span>'
-                : `<span class="mini-badge badge-cards">🃏 ${p.cardCount} carte${p.cardCount > 1 ? 's' : ''}</span>`
-            }
-            ${isTurn ? '<span class="mini-badge badge-turn">À SON TOUR</span>' : ''}
-            ${p.skipped ? '<span class="mini-badge badge-skip">⛓️ AU TROU</span>' : ''}
-            ${starterTag}
-            ${losses > 0 ? `<span class="mini-badge badge-loss">🧼 ${losses}</span>` : ''}
-            ${!connected && !p.isBot ? '<span class="mini-badge badge-offline">⚡ Déco</span>' : ''}
-            ${
-              isHost && !connected && !p.isBot
-                ? `<button class="btn btn-ghost btn-sm js-bot-takeover" data-id="${esc(p.id)}" style="padding:2px 7px;font-size:0.7rem;">🤖 Bot</button>`
-                : ''
-            }
-          </div>
-          ${!p.isSafe ? `<div class="mini-fan">${fanHtml}</div>` : ''}
-        </div>
-      `;
-    })
-    .join('');
+  $('seats-left').innerHTML = left.map((p) => renderSeatPod(p, room, game)).join('');
+  $('seats-top').innerHTML = top.map((p) => renderSeatPod(p, room, game)).join('');
+  $('seats-right').innerHTML = right.map((p) => renderSeatPod(p, room, game)).join('');
 }
 
 function renderPilesAndLogs(game) {
+  const ring = $('uno-dir-ring');
+  ring.classList.toggle('ccw', game.direction === -1);
+
   const deckEl = $('draw-pile-visual');
+  deckEl.classList.toggle('trapped-glow', state.deckTrapped && game.deckCount > 0);
   if (game.deckCount > 0) {
     const layers = Math.min(3, game.deckCount);
     deckEl.innerHTML = Array.from(
@@ -338,21 +727,28 @@ function renderPilesAndLogs(game) {
       (_, i) =>
         `<div class="back-card-layer" style="transform: translate(${i * 3}px, ${-i * 3}px);">${getCardBackSvg()}</div>`
     ).join('');
-    $('deck-count').textContent = `${game.deckCount} carte${game.deckCount > 1 ? 's' : ''}`;
+    $('deck-count').textContent = `${game.deckCount} cartes${state.deckTrapped ? ' ⚠️' : ''}`;
   } else {
-    deckEl.innerHTML = `<div class="empty-pile-box">Pioche vide<br/>(pas de remélange)</div>`;
+    deckEl.innerHTML = `<div class="empty-pile-box">Pioche vide</div>`;
     $('deck-count').textContent = '0 carte';
   }
 
   const discardEl = $('discard-pile-visual');
-  if (game.topDiscard) {
-    discardEl.innerHTML = renderCardHtml(game.topDiscard);
+  const recent = game.recentDiscards || (game.topDiscard ? [game.topDiscard] : []);
+  if (recent.length > 0) {
+    const angles = [-8, 6, -3, 0];
+    discardEl.innerHTML = recent
+      .map((c, idx) => {
+        const isLast = idx === recent.length - 1;
+        const rot = isLast ? 0 : angles[idx % angles.length];
+        return `<div class="discard-layer" style="transform: rotate(${rot}deg);">${renderCardHtml(c)}</div>`;
+      })
+      .join('');
   } else {
-    discardEl.innerHTML = `<div class="empty-pile-box" style="width:186px;height:266px;">Aucune carte jouée<br/>🚿</div>`;
+    discardEl.innerHTML = `<div class="empty-fosse-note">FOSSE VIDE</div>`;
   }
 
-  const logList = $('log-list');
-  logList.innerHTML = game.logs
+  $('log-list').innerHTML = game.logs
     .slice()
     .reverse()
     .map((l) => `<div class="log-entry ${esc(l.kind)}">${esc(l.text)}</div>`)
@@ -361,23 +757,28 @@ function renderPilesAndLogs(game) {
 
 function renderActionPanel(room, game) {
   const panel = $('action-panel');
-  panel.className = 'action-panel';
+  panel.className = 'uno-action-bar';
 
   const meInGame = game.players.find((p) => p.id === room.meId);
   if (!meInGame) {
-    panel.innerHTML = `<div class="prompt-text">👀 Manche en cours — Tu entreras dans la douche dès la prochaine manche !</div>`;
+    panel.innerHTML = `<div class="prompt-text">Manche en cours — tu joueras dès la prochaine manche.</div>`;
+    return;
+  }
+
+  if (game.status === 'voting') {
+    panel.innerHTML = `<div class="prompt-text">Inspection d'entrée : votez tous pour désigner qui a les plus belles fesses !</div>`;
     return;
   }
 
   if (game.status === 'finished') {
     const loser = game.players.find((p) => p.id === game.loserId);
     panel.innerHTML = `
-      <div class="prompt-text">💀 Manche terminée ! ${loser ? esc(loser.name) : ''} a perdu !</div>
-      <button id="btn-reopen-gameover" class="btn btn-pink btn-sm">Voir le bilan</button>
+      <div class="prompt-text">Manche terminée ! ${loser ? esc(loser.name) : ''} a perdu.</div>
+      <button id="btn-reopen-gameover" class="btn btn-crimson btn-sm">Voir le bilan</button>
     `;
-    const reopen = $('btn-reopen-gameover');
-    if (reopen) {
-      reopen.onclick = () => {
+    const btn = $('btn-reopen-gameover');
+    if (btn) {
+      btn.onclick = () => {
         state.gameoverHidden = false;
         renderGameOverModal(room, game);
       };
@@ -385,240 +786,554 @@ function renderActionPanel(room, game) {
     return;
   }
 
-  // simultaneous sewage pass
-  if (game.pending && game.pending.type === 'sewage') {
-    panel.classList.add('sewage-glow');
-    const { neededIds, readyIds, hasChosen, recipientName } = game.pending;
-    if (!neededIds.includes(room.meId)) {
-      panel.innerHTML = `<div class="prompt-text">🛡️ Tu es au sec pendant la remontée d'égouts (${readyIds.length}/${neededIds.length} prêts)…</div>`;
-    } else if (hasChosen) {
-      panel.innerHTML = `<div class="prompt-text">🚽 Carte prête ! En attente des autres détenus (${readyIds.length}/${neededIds.length})…</div>`;
-    } else {
-      panel.innerHTML = `<div class="prompt-text">🚽 REMONTÉE D'ÉGOUTS ! Clique sur 1 carte de ta main pour la refiler à <strong>${esc(recipientName)}</strong> !</div>`;
+  if (game.pending) {
+    const p = game.pending;
+    if (p.type === 'electric_chair') {
+      if (p.mustChoose) {
+        panel.classList.add('my-turn-glow');
+        panel.innerHTML = `
+          <div class="prompt-text">CHAISE ÉLECTRIQUE ! Choisis à qui refiler toutes tes Savonnettes :</div>
+          <div class="target-pills">
+            ${p.validTargets
+              .map(
+                (t) =>
+                  `<button type="button" class="target-pill js-chair-target" data-id="${esc(t.id)}">${esc(t.name)}</button>`
+              )
+              .join('')}
+          </div>
+        `;
+        panel.querySelectorAll('.js-chair-target').forEach((btn) => {
+          btn.onclick = () => {
+            sfx.pop();
+            socket.emit('chair_choice', { targetId: btn.dataset.id });
+          };
+        });
+      } else {
+        panel.innerHTML = `<div class="prompt-text">Chaise électrique : les porteurs de Savonnettes choisissent leur cible (${p.readyIds.length}/${p.holderIds.length})…</div>`;
+      }
+      return;
     }
-    return;
-  }
 
-  // parloir in progress
-  if (game.pending && game.pending.type === 'parloir') {
-    panel.innerHTML = `<div class="prompt-text">☎️ ${esc(game.pending.actorName)} inspecte la main de ${esc(game.pending.targetName)} au Parloir…</div>`;
+    panel.innerHTML = `<div class="prompt-text">${esc(p.actorName || 'Un joueur')} choisit une carte…</div>`;
     return;
   }
 
   if (meInGame.isSafe) {
-    panel.innerHTML = `<div class="prompt-text" style="color:#4ade80;">🛡️ TU ES EN SÉCURITÉ ! Plus personne ne peut te toucher… sauf un Avocat !</div>`;
+    panel.innerHTML = `<div class="prompt-text" style="color:#7fd69b;">TU ES EN SÉCURITÉ ! Intouchable… sauf par un Avocat.</div>`;
     return;
   }
 
   const isMyTurn = game.turnPlayerId === room.meId;
   if (!isMyTurn) {
     const current = game.players.find((p) => p.id === game.turnPlayerId);
-    panel.innerHTML = `<div class="prompt-text">⏳ Au tour de <strong>${current ? esc(current.name) : '…'}</strong></div>`;
+    panel.innerHTML = `<div class="prompt-text">Au tour de <strong>${current ? esc(current.name) : '…'}</strong></div>`;
     return;
   }
 
   panel.classList.add('my-turn-glow');
 
+  // auto-select forced chained card from Juge / Remontée d'égouts
+  if (game.chainedCardId && (!state.draft || state.draft.cardId !== game.chainedCardId)) {
+    const chained = game.myHand.find((c) => c.id === game.chainedCardId);
+    if (chained) state.draft = buildDraftForCard(chained, game, room.meId);
+  }
+
   if (!state.draft) {
     const onlySoaps = game.myHand.every((c) => c.type === 'soap');
     panel.innerHTML = `
       <div class="prompt-text">
-        ${
-          onlySoaps
-            ? '😱 DERNIER RECOURS… Tu n’as plus que des Savonnettes en main !'
-            : '🟢 C’EST TON TOUR ! Sélectionne une carte à jouer.'
-        }
+        ${onlySoaps ? 'DERNIER RECOURS… Tu n’as plus que des Savonnettes !' : 'C’EST TON TOUR ! Clique sur une carte de ta main.'}
       </div>
     `;
     return;
   }
 
   const d = state.draft;
-  const targetButtons = d.needsTarget
-    ? `<div class="target-pills">
-        <span style="font-size:0.82rem;font-weight:700;color:#bae6fd;">Cible :</span>
+  const maxOwn = getEffectiveMaxOwnCards(d, game);
+  let controlsHtml = '';
+
+  if (d.needsTarget && !d.effectIgnored) {
+    controlsHtml += `
+      <div class="target-pills">
+        <span class="target-label">Cible :</span>
         ${d.validTargets
           .map(
             (t) =>
-              `<button type="button" class="target-pill ${d.targetId === t.id ? 'selected' : ''}" data-pick-target="${esc(t.id)}">${esc(t.avatar)} ${esc(t.name)}</button>`
+              `<button type="button" class="target-pill ${d.targetId === t.id ? 'selected' : ''}" data-pick-target="${esc(t.id)}">${
+                t.id === room.meId ? 'Moi-même' : esc(t.name)
+              }</button>`
           )
           .join('')}
-      </div>`
-    : '';
+      </div>
+    `;
+  }
 
-  let hint = `Carte choisie : <strong>${esc(d.card.name)}</strong>`;
+  if (d.needsNamedType && !d.effectIgnored) {
+    const extOnly = new Set(['strip_search', 'robin_fingers', 'last_meal', 'solitary', 'electric_chair', 'swiss_shank', 'director']);
+    const includeExp = game.settings?.includeDeathRow !== false;
+    const allTypes = Object.keys(game.cardCatalog || {}).filter((tp) => includeExp || !extOnly.has(tp));
+    controlsHtml += `
+      <div class="target-pills">
+        <label class="target-label" for="select-named-type">Carte annoncée :</label>
+        <select id="select-named-type" class="named-type-select">
+          ${allTypes
+            .map((tp) => {
+              const label = game.cardCatalog[tp]?.name || tp;
+              return `<option value="${esc(tp)}" ${d.namedType === tp ? 'selected' : ''}>${esc(label)}</option>`;
+            })
+            .join('')}
+        </select>
+      </div>
+    `;
+  }
+
+  let hint = `<strong>${esc(d.card.name)}</strong>`;
   if (d.effectIgnored) {
-    hint += ` <span style="color:#fde047;">(Aucune cible valide — sera jouée sans effet)</span>`;
-  } else if (d.needsOwnCard && !d.chosenCardId) {
-    hint += ` — <span style="color:#fde047;">Clique maintenant sur la 2ᵉ carte de ta main à utiliser !</span>`;
-  } else if (d.optionalOwnCard) {
-    const extraCard = game.myHand.find((c) => c.id === d.chosenCardId);
-    hint += extraCard
-      ? ` + défausse bonus : <strong>${esc(extraCard.name)}</strong>`
-      : ` <span style="color:#bae6fd;">(Optionnel : clique une autre carte non-Savonnette pour la jeter aussi)</span>`;
+    hint += ` <span style="color:#961732;">(sans effet applicable — elle sera juste défaussée)</span>`;
+  } else if (d.minOwnCards > 0) {
+    hint += ` — <span style="color:#961732;">cartes choisies dans ta main : ${d.chosenCardIds.length}/${maxOwn}</span>`;
   }
 
   panel.innerHTML = `
-    <div>
+    <div style="display:flex;flex-direction:column;gap:4px;">
       <div class="prompt-text">${hint}</div>
-      ${targetButtons}
+      ${controlsHtml}
     </div>
     <div class="target-pills">
-      <button id="btn-confirm-play" class="btn btn-pink btn-sm" ${isDraftReady(d) ? '' : 'disabled'}>
-        ${d.card.type === 'soap' ? '🧼 Lâcher la Savonnette…' : '🔥 Jouer la carte'}
+      <button id="btn-confirm-play" class="btn btn-crimson btn-sm" ${isDraftReady(d, game) ? '' : 'disabled'}>
+        ${d.card.type === 'soap' ? 'Lâcher la Savonnette…' : 'Jouer'}
       </button>
-      <button id="btn-cancel-draft" class="btn btn-ghost btn-sm">Annuler</button>
+      ${
+        game.chainedCardId
+          ? ''
+          : '<button id="btn-cancel-draft" class="btn btn-paper btn-sm">Annuler</button>'
+      }
     </div>
   `;
 
   panel.querySelectorAll('[data-pick-target]').forEach((btn) => {
     btn.onclick = () => {
       state.draft.targetId = btn.dataset.pickTarget;
+      const newMax = getEffectiveMaxOwnCards(state.draft, game);
+      if (state.draft.chosenCardIds.length > newMax) {
+        state.draft.chosenCardIds = state.draft.chosenCardIds.slice(0, newMax);
+      }
       sfx.pop();
-      renderActionPanel(room, game);
+      renderGame();
     };
   });
 
+  const selectNamed = $('select-named-type');
+  if (selectNamed) {
+    selectNamed.onchange = (e) => {
+      state.draft.namedType = e.target.value;
+      sfx.pop();
+    };
+  }
+
   $('btn-confirm-play').onclick = () => sendPlayDraft();
-  $('btn-cancel-draft').onclick = () => {
-    state.draft = null;
-    renderGame();
-  };
+  const cancelBtn = $('btn-cancel-draft');
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      state.draft = null;
+      renderGame();
+    };
+  }
 }
 
-function renderMyZone(room, game) {
+function trackFreshHandCards(room, game) {
+  const currentIds = new Set((game.myHand || []).map((c) => c.id));
+  if (state.trackedRound !== room.roundCount) {
+    state.trackedRound = room.roundCount;
+    state.knownHandIds = currentIds;
+    state.freshCardIds.clear();
+    state.deckTrapped = false;
+    return null;
+  }
+
+  let newestId = null;
+  for (const id of currentIds) {
+    if (!state.knownHandIds.has(id)) {
+      state.freshCardIds.add(id);
+      if (!newestId) newestId = id;
+    }
+  }
+  for (const oldId of Array.from(state.freshCardIds)) {
+    if (!currentIds.has(oldId)) state.freshCardIds.delete(oldId);
+  }
+  state.knownHandIds = currentIds;
+  return newestId;
+}
+
+function renderMyZone(room, game, newestArrivedCardId = null) {
   const me = game.players.find((p) => p.id === room.meId);
   const lobbyMe = room.lobbyPlayers.find((p) => p.id === room.meId);
   const statusEl = $('my-status-bar');
+  const trackEl = $('my-hand-track');
+
+  $('btn-sort-hand').textContent = state.sortHand ? 'TRIÉ' : 'TRIER';
 
   if (!me) {
-    statusEl.innerHTML = `<span>${esc(state.avatar)} ${esc(state.name)} (Spectateur jusqu'à la prochaine manche)</span>`;
-    $('my-hand').innerHTML = '';
+    statusEl.innerHTML = `<span class="my-mini-mugshot">${getAvatarSvg(state.avatar)}</span><span>${esc(state.name)} (spectateur)</span>`;
+    trackEl.innerHTML = '';
+    syncHandSlidebar(0);
     return;
   }
 
   const losses = lobbyMe ? lobbyMe.losses : 0;
   statusEl.setAttribute('data-player-box', me.id);
   statusEl.innerHTML = `
-    <span>${esc(me.avatar)} ${esc(me.name)}</span>
-    ${me.isSafe ? '<span class="mini-badge badge-safe">🛡️ EN SÉCURITÉ</span>' : ''}
-    ${me.skipped ? '<span class="mini-badge badge-skip">⛓️ AU TROU</span>' : ''}
-    ${game.starterId === me.id ? '<span class="mini-badge badge-loss">🍑 Plus belles fesses</span>' : ''}
-    ${losses > 0 ? `<span class="mini-badge badge-loss">🧼 ${losses} défaite${losses > 1 ? 's' : ''}</span>` : ''}
+    <span class="my-mini-mugshot">${getAvatarSvg(me.avatar)}</span>
+    <span>${esc(me.name)}</span>
+    <span class="mini-badge badge-cards">${game.myHand.length} cartes</span>
+    ${me.isSafe ? '<span class="mini-badge badge-safe">SAUVÉ</span>' : ''}
+    ${me.skipped ? '<span class="mini-badge badge-skip">TOUR SAUTÉ</span>' : ''}
+    ${game.starterId === me.id ? '<span class="mini-badge badge-loss">1er joueur</span>' : ''}
+    ${losses > 0 ? `<span class="mini-badge badge-loss">${losses} défaite(s)</span>` : ''}
   `;
 
-  const handEl = $('my-hand');
-  const isMyTurn = game.status === 'playing' && game.turnPlayerId === room.meId && !game.pending;
-  const inSewagePick =
-    game.status === 'playing' &&
-    game.pending &&
-    game.pending.type === 'sewage' &&
-    game.pending.neededIds.includes(room.meId) &&
-    !game.pending.hasChosen;
-
-  const hasNonSoap = game.myHand.some((c) => c.type !== 'soap');
-
   if (game.myHand.length === 0) {
-    handEl.innerHTML = `<div class="waiting-note" style="margin:auto;border:2px solid #22c55e;color:#86efac;background:rgba(34,197,94,0.12);">🚿 Mains vides ! Tu es tranquille au sec… tant qu’aucun Avocat ne débarque !</div>`;
+    trackEl.innerHTML = `<div class="waiting-note" style="margin:auto;padding:8px 18px;">Mains vides ! Tu es en sécurité.</div>`;
+    syncHandSlidebar(0);
     return;
   }
 
-  handEl.innerHTML = game.myHand
-    .map((card) => {
+  const isMyTurn = game.status === 'playing' && game.turnPlayerId === room.meId && !game.pending;
+  const hasNonSoap = game.myHand.some((c) => c.type !== 'soap');
+
+  const displayCards = [...game.myHand];
+  if (state.sortHand) {
+    displayCards.sort((a, b) => {
+      const diff = (SORT_ORDER[a.category] || 5) - (SORT_ORDER[b.category] || 5);
+      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+    });
+  }
+
+  const useCurvedFan = displayCards.length <= 7;
+  const mid = (displayCards.length - 1) / 2;
+
+  trackEl.innerHTML = displayCards
+    .map((card, idx) => {
       const classes = [];
       let ribbon = '';
+      let freshLabel = '';
+      let inlineStyle = '';
 
-      if (isMyTurn || inSewagePick) classes.push('interactive');
+      if (useCurvedFan) {
+        const offset = idx - mid;
+        const rot = offset * 2.4;
+        const drop = Math.abs(offset) * Math.abs(offset) * 1.6;
+        inlineStyle = `transform: translateY(${drop.toFixed(1)}px) rotate(${rot.toFixed(1)}deg);`;
+      }
+
+      if (isMyTurn) classes.push('interactive');
+
+      if (state.freshCardIds.has(card.id)) {
+        classes.push('card-fresh');
+        freshLabel = card.type === 'soap' ? 'REÇUE !' : 'NOUVELLE';
+      }
 
       if (card.type === 'soap') {
-        if (hasNonSoap && !inSewagePick && !(state.draft && state.draft.needsOwnCard)) {
+        if (hasNonSoap && !(state.draft && state.draft.minOwnCards > 0)) {
           classes.push('soap-locked');
-          ribbon = '🔒 Dernier recours';
+          ribbon = 'Dernier recours';
         } else if (isMyTurn && !hasNonSoap) {
           classes.push('soap-panic');
-          ribbon = '😱 DERNIER RECOURS';
+          ribbon = 'À JOUER…';
         }
       }
 
       if (state.draft) {
         if (state.draft.cardId === card.id) classes.push('selected-main');
-        if (state.draft.chosenCardId === card.id) classes.push('selected-secondary');
-      }
-      if (game.pending && game.pending.chosenCardId === card.id) {
-        classes.push('selected-main');
+        if (state.draft.chosenCardIds.includes(card.id)) classes.push('selected-secondary');
       }
 
-      return renderCardHtml(card, classes.join(' '), ribbon);
+      return renderCardHtml(card, classes.join(' '), ribbon, freshLabel, inlineStyle);
     })
     .join('');
+
+  syncHandSlidebar(displayCards.length);
+
+  if (newestArrivedCardId) {
+    requestAnimationFrame(() => {
+      const targetEl = trackEl.querySelector(`[data-card-id="${CSS.escape(newestArrivedCardId)}"]`);
+      if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    });
+  }
 }
 
-function renderParloirModal(room, game) {
-  const modal = $('modal-parloir');
-  const isActor =
-    game.status === 'playing' &&
-    game.pending &&
-    game.pending.type === 'parloir' &&
-    game.pending.actorId === room.meId &&
-    Array.isArray(game.pending.targetHand);
+function clearVoteTimers() {
+  clearInterval(state.voteTickTimer);
+  clearInterval(state.rouletteTimer);
+  state.voteTickTimer = null;
+  state.rouletteTimer = null;
+}
 
-  if (!isActor) {
+function renderButtVoteModal(room, game) {
+  const modal = $('modal-butt-vote');
+  const bv = game.buttVote;
+
+  if (game.status !== 'voting' || !bv) {
+    clearVoteTimers();
+    state.voteResolvedRound = null;
     modal.classList.add('hidden');
-    state.parloirPick = { giveCardId: null, takeCardId: null };
     return;
   }
 
   modal.classList.remove('hidden');
-  $('parloir-target-name').textContent = game.pending.targetName;
+  const grid = $('butt-vote-grid');
+  const banner = $('butt-vote-banner');
+  const bar = $('butt-vote-bar');
+  const statusEl = $('butt-vote-status');
+  const locked = bv.phase !== 'collecting';
 
-  $('parloir-target-cards').innerHTML = game.pending.targetHand
-    .map((c) =>
-      renderCardHtml(
-        c,
-        `interactive ${state.parloirPick.takeCardId === c.id ? 'selected-main' : ''}`
-      )
-    )
+  grid.innerHTML = game.players
+    .map((p) => {
+      const votes = bv.tally?.[p.id] || 0;
+      const isMine = bv.myChoice === p.id;
+      const isFinalWinner = bv.result && !bv.result.wasTie && bv.result.winnerId === p.id;
+      return `
+        <button
+          type="button"
+          class="butt-candidate ${isMine ? 'my-vote' : ''} ${isFinalWinner ? 'vote-winner' : ''}"
+          data-vote-id="${esc(p.id)}"
+          ${locked ? 'disabled' : ''}
+        >
+          ${isMine ? '<span class="butt-my-stamp">TON VOTE</span>' : ''}
+          <span class="butt-candidate-mug">${getAvatarSvg(p.avatar)}</span>
+          <span class="butt-candidate-name">${esc(p.name)}</span>
+          <span class="butt-candidate-tally">${votes} voix</span>
+        </button>
+      `;
+    })
     .join('');
 
-  $('parloir-my-cards').innerHTML = game.myHand
-    .map((c) =>
-      renderCardHtml(
-        c,
-        `interactive ${state.parloirPick.giveCardId === c.id ? 'selected-secondary' : ''}`
-      )
-    )
-    .join('');
+  if (bv.phase === 'collecting') {
+    banner.classList.add('hidden');
+    banner.classList.remove('tie-Final');
+    state.voteDeadlineLocal = Date.now() + (bv.remainingMs || 0);
 
-  $('btn-parloir-swap').disabled = !(state.parloirPick.giveCardId && state.parloirPick.takeCardId);
+    const waitingHumans = room.lobbyPlayers
+      .filter((lp) => !lp.isBot && lp.connected && !bv.votedIds.includes(lp.id))
+      .map((lp) => lp.name);
+
+    const tick = () => {
+      const rem = Math.max(0, state.voteDeadlineLocal - Date.now());
+      bar.style.transform = `scaleX(${Math.min(1, rem / 15000)})`;
+      const secs = Math.ceil(rem / 1000);
+      statusEl.textContent = bv.myChoice
+        ? waitingHumans.length > 0
+          ? `Vote enregistré ! En attente de : ${waitingHumans.join(', ')} (${secs}s)`
+          : 'Dépouillement…'
+        : `Clique sur un joueur pour voter (${secs}s restantes)`;
+    };
+    tick();
+    clearInterval(state.voteTickTimer);
+    state.voteTickTimer = setInterval(tick, 200);
+    return;
+  }
+
+  // phase === 'resolved'
+  clearInterval(state.voteTickTimer);
+  state.voteTickTimer = null;
+  bar.style.transform = 'scaleX(0)';
+  const res = bv.result;
+  if (!res) return;
+
+  if (state.voteResolvedRound !== room.roundCount) {
+    state.voteResolvedRound = room.roundCount;
+    clearInterval(state.rouletteTimer);
+
+    if (res.wasTie) {
+      banner.classList.remove('hidden', 'tie-Final');
+      banner.textContent = `ÉGALITÉ (${res.tiedNames.join(' vs ')}) ! LA ROULETTE DU MATON TRANCHE…`;
+      statusEl.textContent = 'Inspection du rebond en cours…';
+
+      let step = 0;
+      const totalSteps = 12;
+      state.rouletteTimer = setInterval(() => {
+        const cards = grid.querySelectorAll('.butt-candidate');
+        cards.forEach((c) => c.classList.remove('roulette-spin', 'vote-winner'));
+        const pickId = res.tiedIds[step % res.tiedIds.length];
+        const el = grid.querySelector(`[data-vote-id="${CSS.escape(pickId)}"]`);
+        if (el) el.classList.add('roulette-spin');
+        sfx.pop();
+        step++;
+
+        if (step >= totalSteps) {
+          clearInterval(state.rouletteTimer);
+          state.rouletteTimer = null;
+          cards.forEach((c) => c.classList.remove('roulette-spin'));
+          const winEl = grid.querySelector(`[data-vote-id="${CSS.escape(res.winnerId)}"]`);
+          if (winEl) winEl.classList.add('vote-winner');
+          banner.classList.add('tie-Final');
+          banner.textContent = `LE MATON A TRANCHÉ : ${res.winnerName.toUpperCase()} PREND LA SAVONNETTE ET COMMENCE !`;
+          statusEl.textContent = 'Distribution de la Savonnette bonus…';
+          sfx.yourTurn();
+        }
+      }, 115);
+    } else {
+      banner.classList.remove('hidden');
+      banner.classList.add('tie-Final');
+      banner.textContent = `ÉLU AVEC ${res.maxVotes} VOIX : ${res.winnerName.toUpperCase()} PREND LA SAVONNETTE ET COMMENCE !`;
+      statusEl.textContent = 'Distribution de la Savonnette bonus…';
+      sfx.yourTurn();
+    }
+  } else if (!state.rouletteTimer) {
+    const winEl = grid.querySelector(`[data-vote-id="${CSS.escape(res.winnerId)}"]`);
+    if (winEl) winEl.classList.add('vote-winner');
+  }
 }
 
-function renderRevealModal(game) {
-  const rev = game.revealEvent;
-  if (!rev || rev.id === state.lastSeenRevealId) return;
-  state.lastSeenRevealId = rev.id;
-  sfx.zap();
+function renderPickerModal(room, game) {
+  const modal = $('modal-picker');
+  const p = game.pending;
+  if (!p || p.actorId !== room.meId || !['robin', 'judge', 'sewage_pick', 'director', 'chain_gang'].includes(p.type)) {
+    modal.classList.add('hidden');
+    return;
+  }
 
-  $('reveal-target-name').textContent = rev.targetName;
-  $('reveal-summary-text').textContent =
-    rev.soapsFound > 0
-      ? `🚨 ${rev.actorName} a trouvé ${rev.soapsFound} Savonnette(s) cachée(s) !`
-      : `${rev.actorName} a fouillé ${rev.targetName} : aucune Savonnette trouvée (1 carte de pénalité quand même).`;
+  let cards = [];
+  if (p.type === 'robin') {
+    $('picker-title').textContent = `Robin des Doigts — main de ${p.targetName}`;
+    $('picker-subtitle').textContent = 'Clique sur la carte précise que tu veux lui voler !';
+    cards = p.targetHand || [];
+  } else if (p.type === 'judge') {
+    $('picker-title').textContent = 'Le Juge — choisis dans la pioche';
+    $('picker-subtitle').textContent = 'Clique sur 1 carte : la pioche sera mélangée et tu joueras cette carte immédiatement !';
+    cards = p.deckOptions || [];
+  } else if (p.type === 'sewage_pick') {
+    $('picker-title').textContent = "Remontée d'égouts — la fosse";
+    $('picker-subtitle').textContent = 'Clique sur 1 carte de la défausse pour la jouer immédiatement !';
+    cards = p.discardOptions || [];
+  } else if (p.type === 'director') {
+    $('picker-title').textContent = `Le Directeur — cadeau pour ${p.targetName}`;
+    $('picker-subtitle').textContent = `Clique sur 1 carte de la pioche à donner directement à ${p.targetName} !`;
+    cards = p.deckOptions || [];
+  } else if (p.type === 'chain_gang') {
+    $('picker-title').textContent = 'Chain Gang — choisis la carte que tu GARDES';
+    $('picker-subtitle').textContent = `Tu as pioché ces 2 cartes : clique sur celle que tu gardes (l'autre ira à ${p.targetName}) !`;
+    cards = p.deckOptions || [];
+  }
 
-  $('reveal-cards-list').innerHTML = rev.cards
-    .map(
-      (c) =>
-        `<span class="reveal-card-pill ${c.type === 'soap' ? 'is-soap' : ''}">${
-          c.type === 'soap' ? '🧼 ' : ''
-        }${esc(c.name)}</span>`
-    )
+  $('picker-cards-grid').innerHTML = cards
+    .map((c) => renderCardHtml(c, 'interactive'))
     .join('');
+  modal.classList.remove('hidden');
+}
 
-  $('modal-reveal').classList.remove('hidden');
+function clearRecapTimers() {
+  clearTimeout(state.recapOpenTimer);
+  clearInterval(state.recapTickTimer);
+  state.recapOpenTimer = null;
+  state.recapTickTimer = null;
+}
+
+function updateRecapButtonState(recap) {
+  const okBtn = $('btn-recap-ok');
+  const waitEl = $('recap-waiting-text');
+  const bar = $('recap-lock-bar');
+  const auTrouBtn = $('btn-react-autrou');
+  if (!recap) return;
+
+  const canAuTrou = !!(state.room && state.room.game && state.room.game.canReactAuTrou);
+  auTrouBtn.classList.toggle('hidden', !canAuTrou);
+
+  const remainingMs = Math.max(0, state.recapUnlockAt - Date.now());
+  const pct = Math.max(0, Math.min(100, (remainingMs / 1000) * 100));
+  bar.style.transform = `scaleX(${pct / 100})`;
+
+  if (recap.acked) {
+    okBtn.disabled = true;
+    okBtn.textContent = 'OK VALIDÉ';
+    waitEl.textContent =
+      recap.waitingNames && recap.waitingNames.length > 0
+        ? `En attente de : ${recap.waitingNames.join(', ')}…`
+        : 'Reprise…';
+    return;
+  }
+
+  if (remainingMs > 0) {
+    okBtn.disabled = true;
+    okBtn.textContent = `OK (${Math.ceil(remainingMs / 1000)}s)`;
+    waitEl.textContent = 'Résumé du tour (verrouillé 1 seconde)…';
+  } else {
+    okBtn.disabled = false;
+    okBtn.textContent = 'OK';
+    waitEl.textContent = 'Clique sur OK pour continuer';
+  }
+}
+
+function renderTurnRecapModal(room) {
+  const modal = $('modal-turn-recap');
+  const recap = room.turnRecap;
+
+  if (!recap || !room.game) {
+    clearRecapTimers();
+    state.recapSeqShown = null;
+    modal.classList.add('hidden');
+    return;
+  }
+
+  if (state.recapSeqShown !== recap.seq) {
+    clearRecapTimers();
+    state.recapSeqShown = recap.seq;
+    // let flying card animations play on the table briefly before opening the 1s recap
+    const openDelay = recap.remainingMs > 500 ? 650 : 0;
+    const lockDuration = openDelay > 0 ? 1000 : Math.min(1000, recap.remainingMs);
+
+    const openPopup = () => {
+      const ev = recap.event || {};
+      $('recap-tag').textContent = 'RAPPORT DU MATON — FIN DU TOUR';
+      $('recap-headline').textContent = ev.headline || 'Tour terminé !';
+      $('recap-subtext').textContent = ev.subtext || '';
+      $('recap-card-slot').innerHTML = ev.card ? renderCardHtml(ev.card) : '';
+
+      const extraBox = $('recap-extra-box');
+      if (recap.myPrivate && recap.myPrivate.cards && recap.myPrivate.cards.length > 0) {
+        const pills = recap.myPrivate.cards
+          .map(
+            (c) =>
+              `<span class="received-chip ${c.type === 'soap' ? 'is-soap' : ''}">${esc(c.name)}</span>`
+          )
+          .join('');
+        extraBox.innerHTML = `
+          <div class="recap-extra-title">${esc(recap.myPrivate.text)}</div>
+          <div class="received-chips">${pills}</div>
+        `;
+        extraBox.classList.remove('hidden');
+      } else {
+        extraBox.innerHTML = '';
+        extraBox.classList.add('hidden');
+      }
+
+      state.recapUnlockAt = Date.now() + lockDuration;
+      modal.classList.remove('hidden');
+      updateRecapButtonState(state.room?.turnRecap || recap);
+
+      state.recapTickTimer = setInterval(() => {
+        if (!state.room || !state.room.turnRecap) {
+          clearRecapTimers();
+          return;
+        }
+        updateRecapButtonState(state.room.turnRecap);
+        if (Date.now() >= state.recapUnlockAt && !state.room.turnRecap.acked) {
+          clearInterval(state.recapTickTimer);
+          state.recapTickTimer = null;
+        }
+      }, 100);
+    };
+
+    if (openDelay > 0) state.recapOpenTimer = setTimeout(openPopup, openDelay);
+    else openPopup();
+  } else {
+    updateRecapButtonState(recap);
+  }
 }
 
 function renderGameOverModal(room, game) {
   const modal = $('modal-gameover');
-  if (game.status !== 'finished' || state.gameoverHidden) {
+  if (game.status !== 'finished' || room.turnRecap || state.gameoverHidden) {
     modal.classList.add('hidden');
     return;
   }
@@ -628,13 +1343,13 @@ function renderGameOverModal(room, game) {
   const isHost = room.hostId === room.meId;
 
   $('gameover-headline').textContent =
-    game.loseReason === 'dropped_soap' ? '🧼 SAVONNETTE LÂCHÉE !' : '🚿 DERNIER SOUS LA DOUCHE !';
+    game.loseReason === 'dropped_soap' ? 'SAVONNETTE LÂCHÉE !' : 'DERNIER SOUS LA DOUCHE !';
 
   $('gameover-loser-box').innerHTML = loser
-    ? `${esc(loser.avatar)} <strong>${esc(loser.name)}</strong> ${
+    ? `<strong>${esc(loser.name)}</strong> ${
         game.loseReason === 'dropped_soap'
           ? 'a été forcé de lâcher sa Savonnette et PERD la manche !'
-          : 'est le dernier détenu à ne pas s’être mis en sécurité et PERD la manche !'
+          : 'est le dernier détenu encore en jeu et PERD la manche !'
       }`
     : 'Manche terminée !';
 
@@ -645,39 +1360,40 @@ function renderGameOverModal(room, game) {
       const lobbyP = room.lobbyPlayers.find((lp) => lp.id === p.id);
       const losses = lobbyP ? lobbyP.losses : 0;
       const isLoser = p.id === game.loserId;
-      const endCards = (p.revealedEndHand || [])
-        .map((c) => (c.type === 'soap' ? '🧼 Savonnette' : c.name))
-        .join(', ');
+      const endCards = (p.revealedEndHand || []).map((c) => c.name).join(', ');
 
       return `
         <div class="standing-row ${isLoser ? 'loser' : ''}">
           <div>
-            <strong>${esc(p.avatar)} ${esc(p.name)}</strong>
-            ${isLoser ? ' <span class="mini-badge badge-offline">💀 PERDANT</span>' : ' <span class="mini-badge badge-safe">😎 SURVIVANT</span>'}
-            <div style="font-size:0.78rem;color:#9fb6c3;margin-top:2px;">
+            <strong>${esc(p.name)}</strong>
+            ${isLoser ? ' <span class="mini-badge badge-skip">PERDANT</span>' : ' <span class="mini-badge badge-safe">SURVIVANT</span>'}
+            <div style="font-size:0.8rem;color:#4a443c;font-weight:600;margin-top:2px;">
               ${endCards ? `En main : ${esc(endCards)}` : 'Mains vides (En sécurité)'}
             </div>
           </div>
-          <span class="mini-badge badge-loss">🧼 Total défaites : ${losses}</span>
+          <span class="mini-badge badge-loss">Total défaites : ${losses}</span>
         </div>
       `;
     })
     .join('');
 
   $('btn-rematch').classList.toggle('hidden', !isHost);
+  $('btn-rematch-vote').classList.toggle('hidden', !isHost);
   $('btn-back-lobby').classList.toggle('hidden', !isHost);
 }
 
-function renderGame() {
+function renderGame(newestArrivedCardId = null) {
   const { room } = state;
   if (!room || !room.game) return;
   const game = room.game;
+  const isHost = room.hostId === room.meId;
+  const hasBots = game.players.some((p) => p.isBot);
 
   $('game-code-text').textContent = room.code;
-  $('direction-badge').textContent = game.direction === 1 ? '↻ Sens horaire' : '↺ Anti-horaire';
-  $('btn-mute').textContent = sfx.muted ? '🔇' : '🔊';
+  $('btn-mute').textContent = sfx.muted ? 'SON OFF' : 'SON ON';
+  $('btn-bot-speed').classList.toggle('hidden', !isHost || !hasBots);
+  $('bot-speed-label').textContent = SPEED_LABELS[room.settings.botSpeed] || SPEED_LABELS.normal;
 
-  // clear draft if turn passed or card disappeared
   if (
     state.draft &&
     (game.turnPlayerId !== room.meId ||
@@ -687,68 +1403,71 @@ function renderGame() {
     state.draft = null;
   }
 
-  renderOpponents(room, game);
+  renderOpponentsAroundTable(room, game);
   renderPilesAndLogs(game);
   renderActionPanel(room, game);
-  renderMyZone(room, game);
-  renderParloirModal(room, game);
-  renderRevealModal(game);
+  renderMyZone(room, game, newestArrivedCardId);
+  renderButtVoteModal(room, game);
+  renderPickerModal(room, game);
+  renderTurnRecapModal(room);
   renderGameOverModal(room, game);
 }
 
-function handleSoundTransitions(room) {
+function handleTransitionsAndAnimations(room) {
   const game = room.game;
   if (!game) {
     state.lastGameStatus = null;
     state.lastTurnKey = null;
+    state.lastAnimatedSeq = null;
     return;
+  }
+
+  const ev = game.lastEvent;
+  if (ev && ev.seq && ev.seq !== state.lastAnimatedSeq) {
+    const isInitialMidGameLoad = state.lastAnimatedSeq === null && ev.seq > 1;
+    state.lastAnimatedSeq = ev.seq;
+    if (!isInitialMidGameLoad) animateEventTransfers(room, ev);
   }
 
   if (game.status === 'finished' && state.lastGameStatus !== 'finished') {
     state.gameoverHidden = false;
     sfx.soapDrop();
-  } else if (game.status === 'playing') {
+  } else if (game.status === 'playing' && !room.turnRecap) {
     const turnKey = `${game.turnNumber}_${game.turnPlayerId}`;
-    if (state.lastTurnKey && state.lastTurnKey !== turnKey) {
-      if (game.lastEvent && game.lastEvent.type === 'lawyer') {
-        sfx.lawyer();
-      } else if (game.turnPlayerId === room.meId) {
-        sfx.yourTurn();
-      } else {
-        sfx.cardPlay();
-      }
+    if (state.lastTurnKey !== turnKey) {
+      if (game.turnPlayerId === room.meId) setTimeout(() => sfx.yourTurn(), 250);
     }
     state.lastTurnKey = turnKey;
   }
   state.lastGameStatus = game.status;
 }
 
-// SOCKET EVENTS
+// SOCKET LISTENERS
 socket.on('room_state', (room) => {
   state.room = room;
   sessionStorage.setItem('savon_room_code', room.code);
   history.replaceState(null, '', `/?code=${room.code}`);
 
-  handleSoundTransitions(room);
-
   if (!room.game) {
+    handleTransitionsAndAnimations(room);
     switchScreen('screen-lobby');
     renderLobby();
   } else {
+    const newestCardId = trackFreshHandCards(room, room.game);
     switchScreen('screen-game');
-    renderGame();
+    renderGame(newestCardId);
+    handleTransitionsAndAnimations(room);
   }
 });
 
 socket.on('private_notice', ({ text }) => {
-  showToast(text);
+  if (!state.room?.turnRecap) showToast(text);
 });
 
 socket.on('taunt', ({ playerId, text }) => {
   sfx.pop();
   const box = document.querySelector(`[data-player-box="${CSS.escape(playerId)}"]`);
   if (!box) return;
-
   const existing = box.querySelector('.taunt-bubble');
   if (existing) existing.remove();
 
@@ -769,10 +1488,9 @@ socket.on('kicked', () => {
   showToast('Tu as été retiré du salon.');
 });
 
-// DOM LISTENERS
+// UI EVENTS
 function bindEvents() {
   $('input-name').value = state.name;
-
   const params = new URLSearchParams(window.location.search);
   const urlCode = (params.get('code') || '').trim().toUpperCase();
   if (urlCode) $('input-code').value = urlCode.slice(0, 4);
@@ -780,10 +1498,7 @@ function bindEvents() {
   $('btn-create').onclick = () => {
     saveProfile();
     socket.emit('create_room', { name: state.name, avatar: state.avatar, token: state.token }, (res) => {
-      if (!res || !res.ok) {
-        showToast((res && res.error) || 'Impossible de créer le salon.');
-        return;
-      }
+      if (!res?.ok) return showToast(res?.error || 'Impossible de créer le salon.');
       state.token = res.token;
       localStorage.setItem('savon_token', res.token);
       sfx.pop();
@@ -793,21 +1508,12 @@ function bindEvents() {
   const doJoin = () => {
     saveProfile();
     const code = $('input-code').value.trim().toUpperCase();
-    if (code.length < 3) {
-      showToast('Entre le code de session à 4 caractères.');
-      return;
-    }
+    if (code.length < 3) return showToast('Entre le code à 4 caractères.');
     socket.emit('join_room', { code, name: state.name, avatar: state.avatar, token: state.token }, (res) => {
-      if (!res || !res.ok) {
-        showToast((res && res.error) || 'Salon introuvable.');
-        return;
-      }
+      if (!res?.ok) return showToast(res?.error || 'Salon introuvable.');
       state.token = res.token;
       localStorage.setItem('savon_token', res.token);
       sfx.pop();
-      if (res.joinedMidGame) {
-        showToast('Manche en cours : tu joueras dès la manche suivante !');
-      }
     });
   };
 
@@ -818,9 +1524,8 @@ function bindEvents() {
 
   const copyInviteLink = () => {
     if (!state.room) return;
-    const url = `${window.location.origin}/?code=${state.room.code}`;
-    navigator.clipboard.writeText(url);
-    showToast(`Lien copié ! Envoie-le à tes amis (${state.room.code})`);
+    navigator.clipboard.writeText(`${window.location.origin}/?code=${state.room.code}`);
+    showToast(`Lien d'invit' copié (${state.room.code}) !`);
   };
 
   $('btn-copy-code').onclick = () => {
@@ -830,6 +1535,55 @@ function bindEvents() {
   };
   $('btn-copy-link').onclick = copyInviteLink;
   $('game-code-chip').onclick = copyInviteLink;
+
+  $('btn-bot-speed').onclick = () => {
+    if (!state.room) return;
+    const cur = state.room.settings.botSpeed || 'normal';
+    const next = SPEED_CYCLE[(SPEED_CYCLE.indexOf(cur) + 1) % SPEED_CYCLE.length];
+    socket.emit('update_settings', { botSpeed: next });
+    sfx.pop();
+  };
+
+  $('btn-toggle-log').onclick = () => $('log-drawer').classList.toggle('hidden');
+  $('btn-close-log').onclick = () => $('log-drawer').classList.add('hidden');
+
+  $('btn-sort-hand').onclick = () => {
+    state.sortHand = !state.sortHand;
+    localStorage.setItem('savon_sort', state.sortHand ? '1' : '0');
+    sfx.pop();
+    renderGame();
+  };
+
+  // hand scroll & slidebar
+  const handEl = $('my-hand');
+  const sliderEl = $('hand-slider');
+
+  handEl.addEventListener('scroll', () => {
+    const maxScroll = handEl.scrollWidth - handEl.clientWidth;
+    if (maxScroll > 0) sliderEl.value = String(Math.round((handEl.scrollLeft / maxScroll) * 100));
+  });
+
+  handEl.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && handEl.scrollWidth > handEl.clientWidth) {
+        e.preventDefault();
+        handEl.scrollLeft += e.deltaY * 1.25;
+      }
+    },
+    { passive: false }
+  );
+
+  sliderEl.addEventListener('input', () => {
+    const maxScroll = handEl.scrollWidth - handEl.clientWidth;
+    handEl.scrollLeft = (Number(sliderEl.value) / 100) * maxScroll;
+  });
+
+  $('btn-hand-left').onclick = () => handEl.scrollBy({ left: -300, behavior: 'smooth' });
+  $('btn-hand-right').onclick = () => handEl.scrollBy({ left: 300, behavior: 'smooth' });
+  window.addEventListener('resize', () => {
+    if (state.room?.game) syncHandSlidebar(state.room.game.myHand.length);
+  });
 
   const leaveCurrentRoom = () => {
     socket.emit('leave_room');
@@ -843,12 +1597,7 @@ function bindEvents() {
   $('btn-leave-lobby').onclick = leaveCurrentRoom;
   $('btn-leave-game').onclick = leaveCurrentRoom;
 
-  $('opt-deathrow').onchange = (e) => {
-    socket.emit('update_settings', { includeDeathRow: e.target.checked });
-  };
-  $('opt-director').onchange = (e) => {
-    socket.emit('update_settings', { includeDirector: e.target.checked });
-  };
+  $('opt-deathrow').onchange = (e) => socket.emit('update_settings', { includeDeathRow: e.target.checked });
 
   $('btn-add-bot').onclick = () => {
     socket.emit('add_bot', {}, (res) => {
@@ -858,19 +1607,16 @@ function bindEvents() {
 
   $('lobby-players').addEventListener('click', (e) => {
     const kickBtn = e.target.closest('.js-kick');
-    if (kickBtn) {
-      socket.emit('remove_player', { targetId: kickBtn.dataset.id });
-    }
+    if (kickBtn) socket.emit('remove_player', { targetId: kickBtn.dataset.id });
   });
 
-  $('opponents-bar').addEventListener('click', (e) => {
+  document.querySelector('.uno-arena').addEventListener('click', (e) => {
     const botBtn = e.target.closest('.js-bot-takeover');
-    if (botBtn) {
-      socket.emit('remove_player', { targetId: botBtn.dataset.id });
-    }
+    if (botBtn) socket.emit('remove_player', { targetId: botBtn.dataset.id });
   });
 
   $('btn-start-game').onclick = () => {
+    state.lastAnimatedSeq = null;
     socket.emit('start_game', {}, (res) => {
       if (res && !res.ok) showToast(res.error);
     });
@@ -878,13 +1624,26 @@ function bindEvents() {
 
   $('btn-rematch').onclick = () => {
     state.gameoverHidden = false;
-    socket.emit('start_game');
+    state.lastAnimatedSeq = null;
+    socket.emit('start_game', { withVote: false });
   };
 
-  $('btn-back-lobby').onclick = () => {
-    socket.emit('back_to_lobby');
+  $('btn-rematch-vote').onclick = () => {
+    state.gameoverHidden = false;
+    state.lastAnimatedSeq = null;
+    socket.emit('start_game', { withVote: true });
   };
 
+  $('butt-vote-grid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-vote-id]');
+    if (!btn || btn.disabled) return;
+    sfx.pop();
+    socket.emit('cast_butt_vote', { candidateId: btn.dataset.voteId }, (res) => {
+      if (res && !res.ok) showToast(res.error);
+    });
+  });
+
+  $('btn-back-lobby').onclick = () => socket.emit('back_to_lobby');
   $('btn-hide-gameover').onclick = () => {
     state.gameoverHidden = true;
     $('modal-gameover').classList.add('hidden');
@@ -892,53 +1651,48 @@ function bindEvents() {
 
   $('btn-mute').onclick = () => {
     const muted = sfx.toggleMute();
-    $('btn-mute').textContent = muted ? '🔇' : '🔊';
+    $('btn-mute').textContent = muted ? 'SON OFF' : 'SON ON';
   };
 
   // clicking cards in my hand
   $('my-hand').addEventListener('click', (e) => {
     const cardEl = e.target.closest('.game-card');
-    if (!cardEl || !state.room || !state.room.game) return;
-
+    if (!cardEl || !state.room?.game) return;
     const game = state.room.game;
-    const cardId = cardEl.dataset.cardId;
-    const card = game.myHand.find((c) => c.id === cardId);
+    if (game.status !== 'playing' || game.pending || game.turnPlayerId !== state.room.meId || state.room.turnRecap) return;
+
+    const card = game.myHand.find((c) => c.id === cardEl.dataset.cardId);
     if (!card) return;
 
-    // simultaneous sewage card selection
-    if (
-      game.status === 'playing' &&
-      game.pending &&
-      game.pending.type === 'sewage' &&
-      game.pending.neededIds.includes(state.room.meId) &&
-      !game.pending.hasChosen
-    ) {
-      sfx.cardPlay();
-      socket.emit('sewage_choice', { cardId: card.id }, (res) => {
-        if (res && !res.ok) showToast(res.error);
-      });
-      return;
-    }
-
-    if (game.status !== 'playing' || game.pending || game.turnPlayerId !== state.room.meId) return;
-
-    // picking secondary card for snitch / smokes / tunnel
-    if (state.draft && state.draft.cardId !== card.id && (state.draft.needsOwnCard || state.draft.optionalOwnCard)) {
-      if (state.draft.optionalOwnCard && card.type === 'soap') {
-        showToast('Impossible de jeter une Savonnette dans le Tunnel d’évasion !');
-        return;
+    // multi-card or secondary card selection
+    if (state.draft && state.draft.cardId !== card.id && state.draft.minOwnCards > 0 && !state.draft.effectIgnored) {
+      if (state.draft.onlySoaps && card.type !== 'soap') {
+        return showToast('Choisis une carte Savonnette de ta main !');
       }
-      state.draft.chosenCardId = state.draft.chosenCardId === card.id ? null : card.id;
+      const idx = state.draft.chosenCardIds.indexOf(card.id);
+      const maxOwn = getEffectiveMaxOwnCards(state.draft, game);
+      if (idx !== -1) {
+        state.draft.chosenCardIds.splice(idx, 1);
+      } else if (maxOwn === 1) {
+        state.draft.chosenCardIds = [card.id];
+      } else if (state.draft.chosenCardIds.length < maxOwn) {
+        state.draft.chosenCardIds.push(card.id);
+      } else {
+        return showToast(`Maximum ${maxOwn} carte(s) pour cet effet.`);
+      }
       sfx.pop();
       renderGame();
       return;
     }
 
-    // clicking the already-selected card again confirms if ready
+    if (game.chainedCardId && card.id !== game.chainedCardId) {
+      return showToast('Tu dois jouer la carte que tu viens de récupérer !');
+    }
+
+    // click selected card again to confirm
     if (state.draft && state.draft.cardId === card.id) {
-      if (isDraftReady(state.draft)) {
-        sendPlayDraft();
-      } else {
+      if (isDraftReady(state.draft, game)) sendPlayDraft();
+      else if (!game.chainedCardId) {
         state.draft = null;
         renderGame();
       }
@@ -946,9 +1700,8 @@ function bindEvents() {
     }
 
     const hasNonSoap = game.myHand.some((c) => c.type !== 'soap');
-    if (card.type === 'soap' && hasNonSoap) {
-      showToast('Interdit de lâcher une Savonnette tant qu’il te reste une autre carte en main !');
-      return;
+    if (card.type === 'soap' && hasNonSoap && game.chainedCardId !== card.id) {
+      return showToast('Interdit de lâcher une Savonnette tant qu’il te reste une autre carte !');
     }
 
     state.draft = buildDraftForCard(card, game, state.room.meId);
@@ -956,49 +1709,44 @@ function bindEvents() {
     renderGame();
   });
 
-  // parloir card selection
-  $('parloir-target-cards').addEventListener('click', (e) => {
+  // picker modal clicks (Juge / Remontée d'égouts / Directeur / Robin des Doigts)
+  $('picker-cards-grid').addEventListener('click', (e) => {
     const el = e.target.closest('.game-card');
-    if (!el) return;
-    state.parloirPick.takeCardId = el.dataset.cardId;
-    sfx.pop();
-    renderParloirModal(state.room, state.room.game);
+    if (!el || !state.room?.game?.pending) return;
+    const pType = state.room.game.pending.type;
+    const cid = el.dataset.cardId;
+    sfx.cardPlay();
+
+    if (pType === 'robin') {
+      socket.emit('robin_action', { takeCardId: cid }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+    } else {
+      socket.emit('pile_pick_action', { chosenCardId: cid }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+    }
   });
 
-  $('parloir-my-cards').addEventListener('click', (e) => {
-    const el = e.target.closest('.game-card');
-    if (!el) return;
-    state.parloirPick.giveCardId = el.dataset.cardId;
+  $('btn-recap-ok').onclick = () => {
+    if (Date.now() < state.recapUnlockAt) return;
     sfx.pop();
-    renderParloirModal(state.room, state.room.game);
-  });
-
-  $('btn-parloir-swap').onclick = () => {
-    socket.emit('parloir_action', state.parloirPick, (res) => {
+    socket.emit('ack_turn_recap', {}, (res) => {
       if (res && !res.ok) showToast(res.error);
-      state.parloirPick = { giveCardId: null, takeCardId: null };
     });
   };
 
-  $('btn-parloir-skip').onclick = () => {
-    socket.emit('parloir_action', { skipSwap: true }, (res) => {
+  $('btn-react-autrou').onclick = () => {
+    sfx.zap();
+    socket.emit('react_au_trou', {}, (res) => {
       if (res && !res.ok) showToast(res.error);
-      state.parloirPick = { giveCardId: null, takeCardId: null };
     });
   };
 
-  $('btn-close-reveal').onclick = () => {
-    $('modal-reveal').classList.add('hidden');
-  };
-
-  // taunts
   document.querySelectorAll('.taunt-btn').forEach((btn) => {
-    btn.onclick = () => {
-      socket.emit('send_taunt', { text: btn.dataset.taunt });
-    };
+    btn.onclick = () => socket.emit('send_taunt', { text: btn.dataset.taunt });
   });
 
-  // rules modal
   const openRules = () => $('modal-rules').classList.remove('hidden');
   $('btn-open-rules-home').onclick = openRules;
   $('btn-open-rules-lobby').onclick = openRules;
@@ -1012,14 +1760,12 @@ function bindEvents() {
     };
   });
 
-  // auto-rejoin on refresh
   const savedCode = sessionStorage.getItem('savon_room_code');
   if (savedCode && state.token && (!urlCode || urlCode === savedCode)) {
     socket.emit('rejoin_room', { code: savedCode, token: state.token });
   }
 }
 
-initBubbles();
 initAvatarPicker();
 populateRulesGallery();
 bindEvents();

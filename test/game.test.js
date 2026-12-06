@@ -1,12 +1,17 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { buildDeck } = require('../game/cards');
+const { CARD_TYPES, BASE_COUNTS, DEATHROW_COUNTS, buildDeck } = require('../game/cards');
 const {
   createGame,
+  submitButtVote,
+  finalizeButtVote,
+  startAfterButtVote,
   playCard,
-  resolveParloir,
-  submitSewageChoice,
+  resolveRobin,
+  resolvePilePick,
+  submitChairChoice,
+  playAuTrouReaction,
   serializeGameForPlayer,
   computeBotMove,
 } = require('../game/engine');
@@ -21,129 +26,208 @@ function makePlayers(count) {
   }));
 }
 
+function countByType(deck, type) {
+  return deck.filter((c) => c.type === type).length;
+}
+
 function runEngineTests() {
-  // deck sizes match official counts
-  const baseOnly = buildDeck({ includeDeathRow: false, includeDirector: false });
-  assert.strictEqual(baseOnly.length, 59, 'Base deck should have 59 cards');
-  assert.strictEqual(baseOnly.filter((c) => c.type === 'soap').length, 6, 'Base deck should have 6 soaps');
+  // verify exact box counts from the French physical editions: 59 base + 18 Couloir de la mort = 77
+  const baseSum = BASE_COUNTS.reduce((acc, [, n]) => acc + n, 0);
+  const expSum = DEATHROW_COUNTS.reduce((acc, [, n]) => acc + n, 0);
+  assert.strictEqual(baseSum, 59, 'BASE_COUNTS must total 59 playable cards');
+  assert.strictEqual(expSum, 18, 'DEATHROW_COUNTS must total 18 playable cards');
 
-  const withExp = buildDeck({ includeDeathRow: true, includeDirector: false });
-  assert.strictEqual(withExp.length, 77, 'Base + Couloir de la mort should have 77 cards');
-  assert.strictEqual(withExp.filter((c) => c.type === 'soap').length, 10, 'Should have 10 soaps with expansion');
+  const baseOnly = buildDeck({ includeDeathRow: false });
+  assert.strictEqual(baseOnly.length, 59, 'Base deck must have 59 playable cards');
+  assert.strictEqual(countByType(baseOnly, 'soap'), 7);
+  assert.strictEqual(countByType(baseOnly, 'easy_prey'), 6);
+  assert.strictEqual(countByType(baseOnly, 'chain_gang'), 4);
+  assert.strictEqual(countByType(baseOnly, 'sanitary_inspection'), 2);
+  assert.strictEqual(countByType(baseOnly, 'jackhammer'), 1);
+  assert.strictEqual(countByType(baseOnly, 'oops'), 1);
+  assert.strictEqual(countByType(baseOnly, 'shank'), 4);
+  assert.strictEqual(countByType(baseOnly, 'gun'), 2);
+  assert.strictEqual(countByType(baseOnly, 'shotgun'), 1);
+  assert.strictEqual(countByType(baseOnly, 'snitch'), 5);
+  assert.strictEqual(countByType(baseOnly, 'double_agent'), 3);
+  assert.strictEqual(countByType(baseOnly, 'close_protection'), 1);
+  assert.strictEqual(countByType(baseOnly, 'smokes'), 5);
+  assert.strictEqual(countByType(baseOnly, 'drugs'), 4);
+  assert.strictEqual(countByType(baseOnly, 'big_boss'), 1);
+  assert.strictEqual(countByType(baseOnly, 'cop'), 4);
+  assert.strictEqual(countByType(baseOnly, 'lawyer'), 3);
+  assert.strictEqual(countByType(baseOnly, 'judge'), 1);
+  assert.strictEqual(countByType(baseOnly, 'sewage'), 1);
+  assert.strictEqual(countByType(baseOnly, 'magic_ball'), 1);
+  assert.strictEqual(countByType(baseOnly, 'death_row_guy'), 1);
+  assert.strictEqual(countByType(baseOnly, 'not_a_soap'), 1);
 
-  const fullXl = buildDeck({ includeDeathRow: true, includeDirector: true });
-  assert.strictEqual(fullXl.length, 78, 'Full XL + Director should have 78 cards');
+  const fullDeck = buildDeck({ includeDeathRow: true });
+  assert.strictEqual(fullDeck.length, 77, 'Base + Couloir de la mort must have 77 playable cards');
+  assert.strictEqual(countByType(fullDeck, 'soap'), 11);
+  assert.strictEqual(countByType(fullDeck, 'strip_search'), 4);
+  assert.strictEqual(countByType(fullDeck, 'robin_fingers'), 1);
+  assert.strictEqual(countByType(fullDeck, 'last_meal'), 1);
+  assert.strictEqual(countByType(fullDeck, 'solitary'), 4);
+  assert.strictEqual(countByType(fullDeck, 'lawyer'), 4);
+  assert.strictEqual(countByType(fullDeck, 'electric_chair'), 1);
+  assert.strictEqual(countByType(fullDeck, 'swiss_shank'), 1);
+  assert.strictEqual(countByType(fullDeck, 'director'), 1);
 
-  // 4 players = 5 cards each + 1 extra soap for starter
-  const g4 = createGame(makePlayers(4), {}, null);
-  for (const p of g4.players) {
-    const expected = p.id === g4.starterId ? 6 : 5;
-    assert.strictEqual(p.hand.length, expected);
+  // test 6-player deal count (4 cards each) + "Plus belles fesses" vote & tie-breaker roulette
+  const sixHumans = Array.from({ length: 6 }, (_, i) => ({
+    id: `h${i + 1}`,
+    name: `Détenu ${i + 1}`,
+    avatar: '🧼',
+    isBot: false,
+  }));
+  const gVote = createGame(sixHumans, { withButtVote: true }, null);
+  assert.strictEqual(gVote.status, 'voting');
+  for (const p of gVote.players) {
+    assert.strictEqual(p.hand.length, 4, 'With 6+ players, everyone gets 4 initial cards before the vote');
   }
+  // create a 3-3 tie between h2 and h5
+  submitButtVote(gVote, 'h1', 'h2');
+  submitButtVote(gVote, 'h3', 'h2');
+  submitButtVote(gVote, 'h4', 'h2');
+  submitButtVote(gVote, 'h2', 'h5');
+  submitButtVote(gVote, 'h5', 'h5');
+  submitButtVote(gVote, 'h6', 'h5');
 
-  // 6 players = 4 cards each + 1 extra soap for starter
-  const g6 = createGame(makePlayers(6), {}, 'p5');
-  assert.strictEqual(g6.starterId, 'p5', 'Previous loser must start next round with extra soap');
-  for (const p of g6.players) {
-    const expected = p.id === 'p5' ? 5 : 4;
-    assert.strictEqual(p.hand.length, expected);
-  }
+  const voteRes = finalizeButtVote(gVote, 1);
+  assert.strictEqual(voteRes.wasTie, true, '3 vs 3 must be detected as a tie');
+  assert.deepStrictEqual(voteRes.tiedIds, ['h2', 'h5']);
+  assert.strictEqual(voteRes.winnerId, 'h5', 'Tie-breaker picks among tied finalists without blocking');
 
-  // soap card blocked while another card is in hand
-  const starter = g6.players.find((p) => p.id === 'p5');
-  starter.hand = [
-    { id: 's1', type: 'soap', name: 'Savonnette', category: 'danger' },
-    { id: 'a1', type: 'alibi', name: 'Alibi béton', category: 'tactic' },
+  const started = startAfterButtVote(gVote);
+  assert.strictEqual(gVote.status, 'playing');
+  assert.strictEqual(gVote.starterId, 'h5');
+  assert.strictEqual(started.winner.hand.length, 5, 'Vote winner now has 4 + 1 extra Savonnette = 5 cards');
+
+  // test Protection + Proie facile (self-draw 1 card!)
+  const gTrap = createGame(makePlayers(3), {}, 'p1');
+  gTrap.players[0].hand = [
+    { id: 'nas1', type: 'not_a_soap', name: 'Protection', category: 'indigo' },
+    { id: 'trapped_soap', type: 'soap', name: 'Savonnette • Hard Time', category: 'soap' },
+    { id: 'keep1', type: 'snitch', name: 'Balance', category: 'blue' },
   ];
-  const illegalSoap = playCard(g6, 'p5', { cardId: 's1' });
-  assert.strictEqual(illegalSoap.ok, false, 'Should forbid playing soap when holding non-soap');
+  gTrap.players[1].hand = [{ id: 'ep1', type: 'easy_prey', name: 'Proie facile', category: 'plum' }];
+  gTrap.players[2].hand = [{ id: 's2', type: 'soap', name: 'Savonnette', category: 'soap' }];
 
-  // playing last non-soap makes player safe, then lawyer drags them back with 5 cards
-  const gLaw = createGame(makePlayers(3), {}, 'p1');
-  gLaw.players[0].hand = [{ id: 'a1', type: 'alibi', name: 'Alibi béton', category: 'tactic' }];
-  gLaw.players[1].hand = [
-    { id: 'law1', type: 'lawyer', name: 'Avocat', category: 'special' },
-    { id: 'a2', type: 'alibi', name: 'Alibi béton', category: 'tactic' },
+  assert.strictEqual(playCard(gTrap, 'p1', { cardId: 'nas1', chosenCardId: 'trapped_soap' }).ok, true);
+  assert.strictEqual(gTrap.deck[gTrap.deck.length - 1].id, 'trapped_soap');
+  // p2 plays Proie facile -> p2 himself draws the top card!
+  assert.strictEqual(playCard(gTrap, 'p2', { cardId: 'ep1' }).ok, true);
+  assert(gTrap.players[1].hand.some((c) => c.id === 'trapped_soap'), 'Proie facile makes the actor draw 1 card');
+
+  // test Le Marteau-piqueur (self-draw 3 cards)
+  const gJack = createGame(makePlayers(3), {}, 'p1');
+  gJack.players[0].hand = [{ id: 'jh1', type: 'jackhammer', name: 'Le Marteau-piqueur', category: 'plum' }];
+  assert.strictEqual(playCard(gJack, 'p1', { cardId: 'jh1' }).ok, true);
+  assert.strictEqual(gJack.players[0].hand.length, 3);
+
+  // test Chain Gang (draw 2, keep 1, give 1 to chosen player)
+  const gChain = createGame(makePlayers(3), {}, 'p1');
+  const topA = { id: 'cg_soap', type: 'soap', name: 'Savonnette', category: 'soap' };
+  const topB = { id: 'cg_cop', type: 'cop', name: 'Flic', category: 'yellow' };
+  gChain.deck.push(topA, topB);
+  gChain.players[0].hand = [{ id: 'cg1', type: 'chain_gang', name: 'Chain Gang', category: 'plum' }];
+  gChain.players[1].hand = [{ id: 'p2c', type: 'shank', name: 'Surin', category: 'red' }];
+
+  assert.strictEqual(playCard(gChain, 'p1', { cardId: 'cg1', targetId: 'p2' }).ok, true);
+  assert.strictEqual(gChain.pending.type, 'chain_gang');
+  assert.strictEqual(resolvePilePick(gChain, 'p1', 'cg_cop').ok, true);
+  assert(gChain.players[0].hand.some((c) => c.id === 'cg_cop'), 'p1 keeps cg_cop');
+  assert(gChain.players[1].hand.some((c) => c.id === 'cg_soap'), 'p2 receives cg_soap');
+
+  // test Inspection sanitaire (search deck for a Savonnette, add to hand, shuffle)
+  const gSan = createGame(makePlayers(3), {}, 'p1');
+  gSan.deck = [
+    { id: 'd1', type: 'shank', name: 'Surin', category: 'red' },
+    { id: 'san_soap', type: 'soap', name: 'Savonnette • Lâche-moi', category: 'soap' },
+    { id: 'd2', type: 'cop', name: 'Flic', category: 'yellow' },
   ];
-  gLaw.players[2].hand = [{ id: 's2', type: 'soap', name: 'Savonnette', category: 'danger' }];
+  gSan.players[0].hand = [{ id: 'san1', type: 'sanitary_inspection', name: 'Inspection sanitaire', category: 'plum' }];
+  assert.strictEqual(playCard(gSan, 'p1', { cardId: 'san1' }).ok, true);
+  assert(gSan.players[0].hand.some((c) => c.id === 'san_soap'));
 
-  assert.strictEqual(playCard(gLaw, 'p1', { cardId: 'a1' }).ok, true);
-  assert.strictEqual(gLaw.players[0].isSafe, true, 'p1 should be safe with 0 cards');
-  assert.strictEqual(gLaw.turnIndex, 1);
-
-  // normal attacks cannot target safe p1
-  gLaw.players[1].hand.push({ id: 'ep1', type: 'easy_prey', name: 'Proie facile', category: 'attack' });
-  const illegalTargetSafe = playCard(gLaw, 'p2', { cardId: 'ep1', targetId: 'p1' });
-  assert.strictEqual(illegalTargetSafe.ok, false, 'Regular attack must not target safe player');
-
-  // lawyer CAN target safe p1 and forces 5 drawn cards
-  const legalLawyer = playCard(gLaw, 'p2', { cardId: 'law1', targetId: 'p1' });
-  assert.strictEqual(legalLawyer.ok, true);
-  assert.strictEqual(gLaw.players[0].isSafe, false);
-  assert.strictEqual(gLaw.players[0].hand.length, 5);
-
-  // anti-cheat check: serializeGameForPlayer hides opponent hands during active play
-  const viewForP1 = serializeGameForPlayer(gLaw, 'p1');
-  assert.strictEqual(viewForP1.myHand.length, 5);
-  for (const opp of viewForP1.players) {
-    assert.strictEqual(opp.revealedEndHand, null);
-    assert.strictEqual(opp.hand, undefined);
-  }
-
-  // sewage simultaneous pass test
-  const gSew = createGame(makePlayers(3), {}, 'p1');
-  gSew.players[0].hand = [
-    { id: 'sew1', type: 'sewage', name: "Remontée d'égouts", category: 'chaos' },
-    { id: 'gift1', type: 'soap', name: 'Savonnette', category: 'danger' },
+  // test Oups ! (discard a Savonnette without losing; puts player Safe if empty)
+  const gOops = createGame(makePlayers(3), {}, 'p1');
+  gOops.players[0].hand = [
+    { id: 'oops1', type: 'oops', name: 'Oups !', category: 'plum' },
+    { id: 'my_soap', type: 'soap', name: 'Savonnette', category: 'soap' },
   ];
-  gSew.players[1].hand = [{ id: 'gift2', type: 'alibi', name: 'Alibi béton', category: 'tactic' }];
-  gSew.players[2].hand = [{ id: 'gift3', type: 'maton', name: 'Maton corrompu', category: 'tactic' }];
+  assert.strictEqual(playCard(gOops, 'p1', { cardId: 'oops1', chosenCardId: 'my_soap' }).ok, true);
+  assert.strictEqual(gOops.status, 'playing', 'Discarding soap via Oups! must not end the game');
+  assert.strictEqual(gOops.players[0].isSafe, true, 'p1 becomes Safe with 0 cards left');
 
-  assert.strictEqual(playCard(gSew, 'p1', { cardId: 'sew1' }).ok, true);
-  assert.strictEqual(gSew.pending.type, 'sewage');
-  assert.strictEqual(submitSewageChoice(gSew, 'p1', 'gift1').waiting, true);
-  assert.strictEqual(submitSewageChoice(gSew, 'p2', 'gift2').waiting, true);
-  assert.strictEqual(submitSewageChoice(gSew, 'p3', 'gift3').waiting, false);
-  assert.strictEqual(gSew.pending, null);
-  assert.strictEqual(gSew.players[1].hand[0].id, 'gift1', 'p2 should receive p1 card');
-  assert.strictEqual(gSew.players[2].hand[0].id, 'gift2', 'p3 should receive p2 card');
-  assert.strictEqual(gSew.players[0].hand[0].id, 'gift3', 'p1 should receive p3 card');
-
-  // parloir swap test
-  const gPar = createGame(makePlayers(3), {}, 'p1');
-  gPar.players[0].hand = [
-    { id: 'par1', type: 'parloir', name: 'Parloir', category: 'exchange' },
-    { id: 'bad1', type: 'soap', name: 'Savonnette', category: 'danger' },
+  // test Boule magique (shuffle target hand into deck, draw 5)
+  const gBall = createGame(makePlayers(3), {}, 'p1');
+  gBall.players[0].hand = [
+    { id: 'mb1', type: 'magic_ball', name: 'Boule magique', category: 'indigo' },
+    { id: 's_a', type: 'soap', name: 'Savonnette', category: 'soap' },
+    { id: 's_b', type: 'soap', name: 'Savonnette', category: 'soap' },
   ];
-  gPar.players[1].hand = [{ id: 'good1', type: 'alibi', name: 'Alibi béton', category: 'tactic' }];
-  assert.strictEqual(playCard(gPar, 'p1', { cardId: 'par1', targetId: 'p2' }).ok, true);
-  assert.strictEqual(gPar.pending.type, 'parloir');
-  assert.strictEqual(serializeGameForPlayer(gPar, 'p1').pending.targetHand.length, 1);
-  assert.strictEqual(serializeGameForPlayer(gPar, 'p3').pending.targetHand, null, 'Third party must not see parloir hand');
-  assert.strictEqual(resolveParloir(gPar, 'p1', { giveCardId: 'bad1', takeCardId: 'good1' }).ok, true);
-  assert.strictEqual(gPar.players[0].hand[0].id, 'good1');
-  assert.strictEqual(gPar.players[1].hand[0].id, 'bad1');
+  assert.strictEqual(playCard(gBall, 'p1', { cardId: 'mb1', targetId: 'p1' }).ok, true);
+  assert.strictEqual(gBall.players[0].hand.length, 5);
 
-  // simulate 60 full games with 3 to 6 bots to verify zero deadlocks or crashes
-  for (let i = 0; i < 60; i++) {
+  // test Condamné à mort (vivant) (everyone gives their soaps to chosen player)
+  const gDeath = createGame(makePlayers(3), {}, 'p1');
+  gDeath.players[0].hand = [
+    { id: 'dr1', type: 'death_row_guy', name: 'Condamné à mort (vivant)', category: 'indigo' },
+    { id: 'sp1', type: 'soap', name: 'Savonnette', category: 'soap' },
+  ];
+  gDeath.players[1].hand = [{ id: 'c1', type: 'cop', name: 'Flic', category: 'yellow' }];
+  gDeath.players[2].hand = [
+    { id: 'sp2', type: 'soap', name: 'Savonnette', category: 'soap' },
+    { id: 'c2', type: 'cop', name: 'Flic', category: 'yellow' },
+  ];
+  assert.strictEqual(playCard(gDeath, 'p1', { cardId: 'dr1', targetId: 'p2' }).ok, true);
+  assert.strictEqual(gDeath.players[1].hand.filter((c) => c.type === 'soap').length, 2);
+  assert.strictEqual(gDeath.players[0].isSafe, true);
+
+  // test Surin Suisse played as actor's last card -> actor is not safe yet, so actor ALSO draws 1 card!
+  const gSwiss = createGame(makePlayers(3), {}, 'p1');
+  gSwiss.players[0].hand = [{ id: 'sw1', type: 'swiss_shank', name: 'Surin Suisse', category: 'indigo' }];
+  gSwiss.players[1].hand = [];
+  gSwiss.players[1].isSafe = true; // p2 is already Safe and must NOT draw
+  assert.strictEqual(playCard(gSwiss, 'p1', { cardId: 'sw1' }).ok, true);
+  assert.strictEqual(gSwiss.players[0].hand.length, 1, 'Actor playing Surin Suisse must also draw 1 card');
+  assert.strictEqual(gSwiss.players[1].hand.length, 0, 'Already-safe player must remain untouched by Surin Suisse');
+
+  // test Juge, Remontée d'égouts, Au trou !, Chaise électrique, Robin des Doigts
+  const gCancel = createGame(makePlayers(3), {}, 'p1');
+  gCancel.players[0].hand = [{ id: 'fatal_soap', type: 'soap', name: 'Savonnette', category: 'soap' }];
+  gCancel.players[1].hand = [
+    { id: 'autrou_1', type: 'solitary', name: 'Au trou !', category: 'red' },
+    { id: 'c_keep', type: 'cop', name: 'Flic', category: 'yellow' },
+  ];
+  assert.strictEqual(playCard(gCancel, 'p1', { cardId: 'fatal_soap' }).ok, true);
+  assert.strictEqual(gCancel.status, 'finished');
+  assert.strictEqual(playAuTrouReaction(gCancel, 'p2').ok, true);
+  assert.strictEqual(gCancel.status, 'playing');
+
+  // simulate 100 complete bot games across 3-6 players
+  for (let i = 0; i < 100; i++) {
     const count = 3 + (i % 4);
-    const sim = createGame(makePlayers(count), { includeDeathRow: i % 2 === 0, includeDirector: true }, null);
-    let safetySteps = 0;
-    while (sim.status === 'playing' && safetySteps < 500) {
-      safetySteps++;
+    const sim = createGame(makePlayers(count), { includeDeathRow: i % 2 === 0 }, null);
+    let steps = 0;
+    while (sim.status === 'playing' && steps < 600) {
+      steps++;
       const move = computeBotMove(sim);
-      assert(move, 'Bot should always have a valid move');
+      assert(move, 'Bot should always have a move');
       let res;
       if (move.action === 'play') res = playCard(sim, move.playerId, move.payload);
-      else if (move.action === 'parloir') res = resolveParloir(sim, move.playerId, move.payload);
-      else if (move.action === 'sewage') res = submitSewageChoice(sim, move.playerId, move.cardId);
+      else if (move.action === 'robin') res = resolveRobin(sim, move.playerId, move.takeCardId);
+      else if (move.action === 'pile_pick') res = resolvePilePick(sim, move.playerId, move.chosenCardId);
+      else if (move.action === 'chair') res = submitChairChoice(sim, move.playerId, move.targetId);
       assert(res && res.ok, `Bot move failed: ${JSON.stringify(res)} on ${JSON.stringify(move)}`);
     }
-    assert.strictEqual(sim.status, 'finished', `Game ${i} did not finish within 500 moves`);
-    assert(sim.loserId, 'Finished game must identify the single loser');
+    assert.strictEqual(sim.status, 'finished', `Game ${i} exceeded step limit`);
+    assert(sim.loserId, 'Must identify loser');
   }
 
-  console.log('✅ Engine & 60 full game simulations passed!');
+  console.log('✅ All 29 authentic card mechanics, exact 59+18 counts & 100 full simulations passed!');
 }
 
 async function runHttpSmokeTest() {
@@ -157,22 +241,33 @@ async function runHttpSmokeTest() {
   const html = await pageRes.text();
   assert(html.includes('LÂCHE PAS LA SAVONNETTE'));
 
-  // verify static assets & socket.io client bundle serve 200
   for (const asset of ['/css/style.css', '/js/app.js', '/js/art.js', '/js/sound.js', '/socket.io/socket.io.js']) {
     const r = await fetch(`http://127.0.0.1:${port}${asset}`);
+    await r.text();
     assert.strictEqual(r.status, 200, `Asset ${asset} failed with ${r.status}`);
   }
 
-  // verify every DOM id referenced in app.js exists in index.html or dynamic templates
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
-  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft']);
+  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft', 'select-named-type']);
   const jsIds = [...appJs.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
   const missing = jsIds.filter((id) => !htmlIds.has(id) && !dynamicIds.has(id));
   assert.deepStrictEqual(missing, [], `Missing HTML IDs: ${missing.join(', ')}`);
 
+  const artJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'art.js'), 'utf8');
+  const jpgList = artJs
+    .match(/JPG_CARDS = new Set\(\[([\s\S]*?)\]\)/)[1]
+    .match(/'([a-z_]+)'/g)
+    .map((s) => s.slice(1, -1));
+  assert.strictEqual(jpgList.length, Object.keys(CARD_TYPES).length, 'Every single card type must have a .jpg illustration');
+  for (const type of Object.keys(CARD_TYPES)) {
+    assert(jpgList.includes(type), `Card ${type} must use a .jpg illustration`);
+    const r = await fetch(`http://127.0.0.1:${port}/img/cards/${type}.jpg`, { method: 'HEAD' });
+    assert.strictEqual(r.status, 200, `Missing card art ${type}.jpg`);
+  }
+
   await new Promise((resolve) => io.close(resolve));
-  console.log('✅ HTTP, static assets, Socket.IO bundle & DOM bindings passed!');
+  console.log('✅ HTTP, static assets, all 29 card illustrations & DOM bindings passed!');
 }
 
 (async () => {

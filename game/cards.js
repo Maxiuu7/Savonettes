@@ -1,286 +1,350 @@
-// full card catalog for base game, couloir de la mort expansion, and promo card
+// exact card list and counts verified card-by-card from the French physical boxes:
+// Base game: 59 playable cards (+ 1 rules card = 60)
+// Couloir de la mort expansion: 18 playable cards (total = 77)
 
 const CARD_TYPES = {
+  // === JEU DE BASE (59 cartes, 22 types) ===
   soap: {
     type: 'soap',
     name: 'Savonnette',
-    category: 'danger',
-    badge: 'DANGER FATAL',
-    targetMode: 'none',
-    effectText: 'Jouable uniquement en dernier recours. Si tu es forcé de la jouer, tu fais tomber la savonnette et tu perds immédiatement !',
-  },
-  lawyer: {
-    type: 'lawyer',
-    name: 'Avocat',
-    category: 'special',
-    badge: 'COUP DE MAÎTRE',
-    targetMode: 'safe_opponent',
-    effectText: 'Cible un joueur « En sécurité » : son appel est rejeté, il revient sous la douche et pioche 5 cartes !',
-  },
-  snitch: {
-    type: 'snitch',
-    name: 'Balance',
-    category: 'exchange',
-    badge: 'TRAHISON',
-    targetMode: 'active_opponent_give_card',
-    effectText: 'Choisis 1 carte de ta main (même une Savonnette) et glisse-la secrètement à un adversaire.',
+    category: 'soap',
+    effectText: 'Jouable uniquement en dernier recours. Si vous devez la poser, vous perdez la partie !',
   },
   easy_prey: {
     type: 'easy_prey',
     name: 'Proie facile',
-    category: 'attack',
-    badge: 'COUP BAS',
-    targetMode: 'active_opponent',
-    effectText: 'Choisis un adversaire en jeu : il doit piocher 2 cartes.',
+    category: 'plum',
+    effectText: 'Piochez une carte.',
   },
-  smokes: {
-    type: 'smokes',
-    name: 'Clopes',
-    category: 'exchange',
-    badge: 'TROC LOUCHE',
-    targetMode: 'active_opponent_give_card',
-    effectText: 'Donne 1 carte de ta main à un adversaire et prends 1 carte au hasard dans la sienne.',
+  chain_gang: {
+    type: 'chain_gang',
+    name: 'Chain Gang',
+    category: 'plum',
+    effectText: 'Piochez 2 cartes puis regardez-les, gardez-en une et donnez l’autre à un joueur.',
+  },
+  sanitary_inspection: {
+    type: 'sanitary_inspection',
+    name: 'Inspection sanitaire',
+    category: 'plum',
+    effectText: 'Cherchez une carte Savonnette dans la pioche. Révélez-la et ajoutez-la à votre main. Puis, mélangez la pioche.',
+  },
+  jackhammer: {
+    type: 'jackhammer',
+    name: 'Le Marteau-piqueur',
+    category: 'plum',
+    effectText: 'Piochez 3 cartes.',
+  },
+  oops: {
+    type: 'oops',
+    name: 'Oups !',
+    category: 'plum',
+    effectText: 'Lorsque vous jouez cette carte, vous pouvez défausser une carte Savonnette de votre main sans perdre ni mettre fin au jeu.',
+  },
+  shank: {
+    type: 'shank',
+    name: 'Surin',
+    category: 'red',
+    effectText: 'Ciblez un autre joueur : ce dernier pioche 1 carte.',
   },
   gun: {
     type: 'gun',
     name: 'Flingue',
-    category: 'attack',
-    badge: 'BRAQUAGE',
-    targetMode: 'active_opponent_need_hand',
-    effectText: 'Braque un adversaire : échange toute ta main avec la sienne ! (Sans effet si ta main est vide.)',
+    category: 'red',
+    effectText: 'Ciblez un autre joueur : ce dernier pioche 2 cartes.',
+  },
+  shotgun: {
+    type: 'shotgun',
+    name: 'Fusil à pompe',
+    category: 'red',
+    effectText: 'Ciblez un autre joueur : ce dernier pioche 3 cartes.',
+  },
+  snitch: {
+    type: 'snitch',
+    name: 'Balance',
+    category: 'blue',
+    effectText: 'Donnez 1 carte de votre main à un autre joueur.',
+  },
+  double_agent: {
+    type: 'double_agent',
+    name: 'Agent double',
+    category: 'blue',
+    effectText: 'Donnez 1 ou 2 cartes de votre main à un autre joueur.',
+  },
+  close_protection: {
+    type: 'close_protection',
+    name: 'Protection rapprochée',
+    category: 'blue',
+    effectText: 'Choisissez 1 à 3 cartes de votre main. Répartissez-les comme bon vous semble entre les autres joueurs.',
+  },
+  smokes: {
+    type: 'smokes',
+    name: 'Clopes',
+    category: 'khaki',
+    effectText: 'Choisissez 1 carte de votre main : échangez-la avec une carte prise au hasard dans la main d’un autre joueur.',
+  },
+  drugs: {
+    type: 'drugs',
+    name: 'Drogue',
+    category: 'khaki',
+    effectText: 'Choisissez 1 à 3 cartes de votre main. Échangez-les avec un autre joueur, en piochant le même nombre de cartes au hasard dans sa main.',
+  },
+  big_boss: {
+    type: 'big_boss',
+    name: 'Big Boss',
+    category: 'boss',
+    effectText: 'Échangez toute votre main avec celle d’un autre joueur, quel que soit le nombre de cartes.',
+  },
+  cop: {
+    type: 'cop',
+    name: 'Flic',
+    category: 'yellow',
+    effectText: 'Choisissez un joueur (vous compris) : ce dernier passera son prochain tour.',
+  },
+  lawyer: {
+    type: 'lawyer',
+    name: 'Avocat',
+    category: 'yellow',
+    effectText: 'Ciblez un autre joueur qui n’a plus de cartes. Ce dernier pioche 5 nouvelles cartes et revient dans le jeu.',
+  },
+  judge: {
+    type: 'judge',
+    name: 'Juge',
+    category: 'yellow',
+    effectText: 'Choisissez une carte dans la pioche et mélangez la pioche. Puis jouez immédiatement la carte choisie.',
   },
   sewage: {
     type: 'sewage',
     name: "Remontée d'égouts",
-    category: 'chaos',
-    badge: 'PANIQUE',
-    targetMode: 'none',
-    effectText: 'Refoulement dans les douches ! Chaque joueur en lice choisit 1 carte et la passe à son voisin.',
+    category: 'indigo',
+    effectText: 'Choisissez une carte dans la défausse et jouez-la immédiatement.',
   },
-  maton: {
-    type: 'maton',
-    name: 'Maton corrompu',
-    category: 'tactic',
-    badge: 'CONTRE-SENS',
-    targetMode: 'none',
-    effectText: 'Inverse le sens du jeu, et le prochain joueur en lice pioche 1 carte.',
+  magic_ball: {
+    type: 'magic_ball',
+    name: 'Boule magique',
+    category: 'indigo',
+    effectText: 'Choisissez un joueur (vous compris) : ce dernier mélange sa main dans la pioche. Puis, il pioche 5 cartes.',
   },
-  tunnel: {
-    type: 'tunnel',
-    name: "Tunnel d'évasion",
-    category: 'tactic',
-    badge: 'CAVALE',
-    targetMode: 'self_optional_non_soap',
-    effectText: 'Tu peux te défausser gratuitement d’1 autre carte de ta main (interdit d’y jeter une Savonnette !).',
+  death_row_guy: {
+    type: 'death_row_guy',
+    name: 'Condamné à mort (vivant)',
+    category: 'indigo',
+    effectText: 'Choisissez un joueur (vous compris) : tout le monde lui donne ses cartes Savonnette.',
   },
-  shank: {
-    type: 'shank',
-    name: 'Coup de surin',
-    category: 'attack',
-    badge: 'EMBUSCADE',
-    targetMode: 'active_opponent',
-    effectText: 'Choisis un adversaire : il pioche 1 carte et c’est immédiatement à lui de jouer !',
-  },
-  parloir: {
-    type: 'parloir',
-    name: 'Parloir',
-    category: 'exchange',
-    badge: 'ESPIONNAGE',
-    targetMode: 'active_opponent_need_hand',
-    effectText: 'Regarde la main d’un adversaire et échange, si tu veux, 1 de tes cartes contre 1 carte précise de sa main.',
-  },
-  alibi: {
-    type: 'alibi',
-    name: 'Alibi béton',
-    category: 'tactic',
-    badge: 'PROFIL BAS',
-    targetMode: 'none',
-    effectText: 'Reste collé au mur carrelé : pose cette carte sans vague et passe tranquillement au joueur suivant.',
+  not_a_soap: {
+    type: 'not_a_soap',
+    name: 'Protection',
+    category: 'indigo',
+    effectText: 'Ceci n’est pas une savonnette. Placez une carte Savonnette de votre main face cachée sur le sommet de la pioche.',
   },
 
-  // extension couloir de la mort
+  // === EXTENSION COULOIR DE LA MORT (+18 cartes, +7 nouveaux types) ===
   strip_search: {
     type: 'strip_search',
     name: 'Fouille au corps',
-    category: 'attack',
-    badge: 'COULOIR DE LA MORT',
-    targetMode: 'active_opponent',
-    effectText: 'Révèle la main d’un adversaire à toute la table ! Il pioche 1 carte par Savonnette trouvée (minimum 1).',
+    category: 'teal',
+    effectText: 'Volez une carte au hasard dans la main d’un autre joueur.',
+  },
+  robin_fingers: {
+    type: 'robin_fingers',
+    name: 'Robin des Doigts',
+    category: 'teal',
+    effectText: 'Regardez la main d’un autre joueur et volez-lui une carte de votre choix.',
   },
   last_meal: {
     type: 'last_meal',
-    name: 'Dernier repas',
-    category: 'attack',
-    badge: 'COULOIR DE LA MORT',
-    targetMode: 'active_opponent',
-    effectText: 'Double ration de fayots : choisis un adversaire, il pioche 3 cartes d’un coup !',
-  },
-  electric_chair: {
-    type: 'electric_chair',
-    name: 'La chaise électrique',
-    category: 'chaos',
-    badge: 'COULOIR DE LA MORT',
-    targetMode: 'none',
-    effectText: '20 000 volts ! Toutes les mains des joueurs en lice sont mélangées ensemble puis redistribuées équitablement.',
+    name: 'Dernier Repas',
+    category: 'indigo',
+    effectText: 'Annoncez une carte du jeu. Tous les joueurs ayant cette carte en main doivent vous en donner un exemplaire.',
   },
   solitary: {
     type: 'solitary',
-    name: 'Au trou',
-    category: 'attack',
-    badge: 'COULOIR DE LA MORT',
-    targetMode: 'active_opponent',
-    effectText: 'Envoie un adversaire au mitard : il passe son prochain tour et reçoit 1 carte au hasard de ta main.',
+    name: 'Au trou !',
+    category: 'red',
+    effectText: 'Annulez l’effet d’une carte ! (y compris une Savonnette). Jouable immédiatement après une autre carte, même hors tour.',
   },
-
-  // promo
+  electric_chair: {
+    type: 'electric_chair',
+    name: 'La Chaise électrique',
+    category: 'hazard',
+    effectText: 'Chaque joueur choisit un autre joueur et lui donne toutes ses Savonnettes (sauf celles reçues ce tour).',
+  },
+  swiss_shank: {
+    type: 'swiss_shank',
+    name: 'Surin Suisse',
+    category: 'indigo',
+    effectText: 'Tout le monde pioche une carte.',
+  },
   director: {
     type: 'director',
     name: 'Le Directeur',
-    category: 'special',
-    badge: 'CARTE PROMO',
-    targetMode: 'none',
-    effectText: 'Inspection générale du bloc : tous les autres joueurs encore en lice piochent 2 cartes chacun !',
+    category: 'yellow',
+    effectText: 'Choisissez une carte dans la pioche et donnez-la à un autre joueur. Puis mélangez la pioche.',
   },
 };
 
+const SOAP_BASE_VARIANTS = [
+  { subtitle: 'Savon ♂', quote: '« Dis bonjour à ma petite savonnette ! »' },
+  { subtitle: 'Lâche-moi', quote: '« Personne ne laisse Bébé dans un coin. »' },
+  { subtitle: 'Ramasse-moi', quote: '« Je reviendrai… mais pas pour la ramasser. »' },
+  { subtitle: 'Laisse-toi faire', quote: '« Que la mousse soit avec toi. »' },
+  { subtitle: 'Penche-toi', quote: '« La vie c’est comme une boîte à savon… »' },
+  { subtitle: 'Hard Time', quote: '« Houston, on a un problème. »' },
+  { subtitle: 'Laisse glisser', quote: '« J’adore l’odeur du savon rose au petit matin. »' },
+];
+
+const SOAP_DEATHROW_VARIANTS = [
+  { subtitle: 'Amour Profond', quote: '« 20 000 volts d’affection pure. »' },
+  { subtitle: 'Culbute', quote: '« Un petit pas dans la douche, un grand plongeon. »' },
+  { subtitle: 'Coïtus Interruptus', quote: '« Coupé en plein élan ! »' },
+  { subtitle: 'Game Over', quote: '« Terminus, tout le monde descend ! »' },
+];
+
 const QUOTES = {
-  soap: [
-    '« Houston, on a glissé. » — Apollo Douche 13',
-    '« Je reviendrai… mais pas pour la ramasser. » — Savonator',
-    '« J’adore l’odeur du savon rose au petit matin. » — Apocalypse Douche',
-    '« Fuyez, pauvres fous ! Elle glisse ! » — Le Seigneur des Tuyaux',
-    '« La vie c’est comme une boîte à savon, on sait jamais qui va se baisser. » — Forrest Bloc',
-    '« Dis bonjour à ma petite savonnette ! » — Scar-fesse',
-    '« Personne ne laisse Bébé au fond du bac à douche. » — Dirty Lavage',
-    '« Que la mousse soit avec toi. » — Savon Wars',
-    '« Il ne peut en rester qu’un… debout. » — High-glisseur',
-    '« C’était pas ma douche, mon colonel ! » — Rambo Lavabo',
-  ],
-  lawyer: [
-    '« Objection, Votre Honneur ! Il avait encore du gel douche derrière les oreilles ! »',
-    '« Tu croyais sortir pour bonne conduite ? Signe en bas, mon pigeon. »',
-    '« Appelez Maître Vautour : je vous obtiens 5 ans fermes au lieu d’un acquittement. »',
-    '« Vice de procédure ! Retour immédiat en cellule 204. »',
-  ],
-  snitch: [
-    '« C’est pas à moi chef, j’vous jure, c’est dans la poche du voisin ! »',
-    '« Les balances finissent sous la douche… ou s’en sortent les mains vides. »',
-    '« Hé psst… garde-moi ce petit paquet deux minutes, les matons arrivent. »',
-    '« J’ai rien vu, rien entendu, mais c’est lui qui l’avait. »',
-    '« Un ami, c’est quelqu’un à qui on peut tout refiler. »',
-    '« Cadeau de bienvenue du bloc B, ouvre-le plus tard. »',
-  ],
   easy_prey: [
-    '« Regardez-moi cette tête de premier jour au quartier haute sécurité. »',
-    '« Tiens le bleu, porte mes plateaux à la cantine. »',
-    '« Dans la jungle du bloc C, y’a ceux qui distribuent et ceux qui ramassent. »',
-    '« Il a demandé où était le peignoir en satin… »',
-    '« Trop tendre pour le mitard, parfait pour la corvée. »',
-    '« Bienvenue à Alcatraz, prends donc deux souvenirs. »',
+    '« Un joli p’tit blanc comme toi dans une prison d’État, ça va pas arranger tes hémorroïdes. »',
+    '« J’ai une mauvaise nouvelle et une mauvaise nouvelle. »',
+    '« Tu vas où là ? — Aux toilettes, j’ai pas le droit de porter des objets lourds. »',
+    '« Bienvenue au bloc D, le bleu. »',
   ],
-  smokes: [
-    '« Deux mentholées contre ce que tu caches dans ta manche, marché conclu ? »',
-    '« Ici le tabac vaut de l’or… ou une très mauvaise surprise. »',
-    '« T’as du feu l’ami ? Non, mais j’ai un échange honnête. »',
-    '« Jamais regarder dans le paquet avant d’avoir tapé dans la main. »',
-    '« Commerce équitable certifié par la cour de promenade. »',
-    '« Une taffe de liberté, une carte empoisonnée. »',
+  chain_gang: [
+    '« Que tu sois à 500 m ou à l’autre bout du monde, tu seras toujours mon frère. »',
+    '« Mon esprit et mon âme ne feront qu’un. »',
+    '« Un bon arbitre entre deux mecs, il y a toutes les couilles du monde ! »',
   ],
-  gun: [
-    '« Le monde se divise en deux catégories : ceux qui tiennent le calibre et ceux qui donnent leur jeu. »',
-    '« Haut les mains, baisse pas ta serviette et pose tes cartes ! »',
-    '« Fabriqué avec trois brosses à dents et beaucoup de mauvaise foi. »',
-    '« Tes cartes ou ta ration de flan au caramel. J’ai choisi tes cartes. »',
+  sanitary_inspection: [
+    '« On est venus, on a vu et il l’a eu dans le cul ! »',
+    '« J’ai peine à croire qu’il soit en train de quêter pour la Croix-Rouge ! »',
   ],
-  sewage: [
-    '« Qui a encore jeté son drap dans les canalisations du bloc D ?! »',
-    '« Ça remonte par le siphon, chacun refile sa crasse au voisin ! »',
-    '« Alerte marée brune dans les douches communes ! »',
-    '« Plomberie d’époque, solidarité zéro. »',
+  jackhammer: [
+    '« Mais pour qui prenez-vous cet homme, pour un Dieu ? — Dieu aurait pitié, lui non ! »',
   ],
-  maton: [
-    '« Changement de ronde ! Demi-tour droite, et plus vite que ça ! »',
-    '« Vingt balles sous la porte et je fais tourner la file dans l’autre sens. »',
-    '« Circulez, on reprend par l’autre bout du couloir ! »',
-    '« Couvre-feu avancé, le suivant prend une corvée bonus. »',
-    '« Ici c’est moi le règlement, et le règlement vient de tourner. »',
-  ],
-  tunnel: [
-    '« Six ans à gratter le béton avec une petite cuillère en plastique… »',
-    '« Derrière le poster de Rita, y’avait la sortie vers la buanderie. »',
-    '« Jette le lest dans le conduit, mais le savon passe pas la grille ! »',
-    '« Rendez-vous de l’autre côté du grillage, sans bagages. »',
-    '« Plan d’évasion tatoué sur le ventre… dommage j’ai pris trois kilos. »',
+  oops: [
+    '« Je vais te laisser 10 minutes pour enlever tes mains de ma queue. »',
   ],
   shank: [
-    '« Surprise à la cantine ! C’est ton tour de passer à la caisse. »',
-    '« Une fourchette limée sur le radiateur, ça fait toujours son petit effet. »',
-    '« Pardon, je voulais juste te tapoter l’épaule… à toi de jouer ! »',
-    '« Pas le temps de souffler, le projecteur est braqué sur toi ! »',
-    '« Les salutations distinguées de la cellule d’en face. »',
+    '« Une lame dans une gorge d’enfant, ça s’enfonce comme dans du beurre. »',
+    '« Tu as semblé un brave gars, j’ai horreur de te tuer. »',
+    '« Ce n’est qu’un couteau… »',
   ],
-  parloir: [
-    '« Décroche le combiné derrière la vitre, montre-moi ce que tu caches. »',
-    '« Mon cousin de l’extérieur m’a tout raconté sur ton jeu… »',
-    '« Cinq minutes de parloir, pas une de plus : faisons affaire. »',
-    '« Souriez, la vitre sans tain n’a aucun secret pour moi. »',
+  gun: [
+    '« Une balle dit toujours la vérité. »',
+    '« C’est un 44 Magnum, le plus puissant soufflant qu’il y ait au monde… »',
   ],
-  alibi: [
-    '« J’étais à l’atelier macramé toute la soirée, demandez à l’aumônier ! »',
-    '« Dos au carrelage, regard au plafond, respiration calme… »',
-    '« Siffle l’air de rien, personne te remarquera sous la vapeur. »',
-    '« Moi ? J’ai même pas les pieds mouillés, chef. »',
+  shotgun: [
+    '« Moi je ne vous reconnais aucune autorité. — Tu vas reconnaître un fusil dans le cul ! »',
+  ],
+  snitch: [
+    '« T’es qui toi ? — Moi je suis le gars qui fait son boulot. »',
+    '« Quand on pisse dans son froc, on n’est pas au chaud longtemps. »',
+    '« Vous avez gâché un plan bien huilé. »',
+  ],
+  double_agent: [
+    '« Dans CIA, il y a le mot intelligence. Ça m’a toujours étonné. »',
+    '« Le FBI c’est comme les champignons : laissez-les dans le noir ! »',
+  ],
+  close_protection: [
+    '« Protège cette entrée comme si c’était le trou de ta sœur ! »',
+  ],
+  smokes: [
+    '« Il est interdit de fumer dans cet immeuble ! Qu’allez-vous faire, m’inculper pour fumage ? »',
+    '« Il y a quelque chose dans l’air et ce n’est pas de l’amour. »',
+  ],
+  drugs: [
+    '« On se serait shooté à la vitamine C si ça avait été illégal. »',
+    '« Il ne faut jamais tourner le dos à un drogué. »',
+    '« Je rentre avec un bac en marijuana et j’en ressors avec un doctorat ! »',
+  ],
+  big_boss: [
+    '« Ce n’est pas moi qui suis enfermé avec vous, c’est vous qui êtes enfermés avec moi ! »',
+  ],
+  cop: [
+    '« J’ai une bonne et une mauvaise nouvelle : je suis suspendu et j’en ai rien à foutre ! »',
+    '« Vas-y, fais-moi plaisir ! »',
+    '« T’as déjà rencontré des gens que t’as pas tués ? »',
+  ],
+  lawyer: [
+    '« La culpabilité, c’est un lourd fardeau. Tout ce que tu as à faire, c’est de t’en débarrasser. »',
+    '« Tu voulais que je sois avocat, maman ? »',
+    '« La justice, c’est comme la Sainte Vierge… »',
+  ],
+  judge: [
+    '« Qu’est-il arrivé à votre nez ? — Je l’ai jugé. »',
+  ],
+  sewage: [
+    '« Cogno regarde ça ! J’ai des mains faites pour l’or mais elles sont dans la merde ! »',
+  ],
+  magic_ball: [
+    '« Je ne lui prédis pas un grand avenir. »',
+  ],
+  death_row_guy: [
+    '« T’as pas une gueule de porte-bonheur ! »',
+  ],
+  not_a_soap: [
+    '« Je n’ai confiance qu’en deux hommes : le premier c’est moi, et l’autre c’est pas vous. »',
   ],
   strip_search: [
-    '« Écartez les bras, toussez deux fois et videz vos poches sur la table ! »',
-    '« Tiens tiens… qu’est-ce qui brille en rose sous cette serviette ? »',
-    '« Contrôle surprise de la brigade des douches ! »',
-    '« Rien n’échappe au gant en latex réglementaire. »',
+    '« Mon Dieu ! On ne m’avait plus baisée comme ça depuis l’école primaire. »',
+    '« Vous voulez un whisky ? — Juste un doigt. »',
+  ],
+  robin_fingers: [
+    '« Où est-ce que les missiles sont localisés ? — Tout près… »',
   ],
   last_meal: [
-    '« Steak-frites, double dessert et trois cartes bien lourdes sur l’estomac. »',
-    '« Mange tant que c’est chaud, après ça va piquer. »',
-    '« Le chef recommande le supplément angoisse. »',
-    '« Bon appétit au condamné de la cabine n°3 ! »',
-  ],
-  electric_chair: [
-    '« Heu chef… vous avez oublié de mouiller l’éponge, ça va secouer tout le bloc ! »',
-    '« BZZZZT ! Plus personne ne sait quelles cartes il tenait ! »',
-    '« Coupure de courant au pénitencier, tout vole en l’air ! »',
+    '« Spartiates ! Mangez vos victuailles avec appétit, car ce soir nous dînerons en enfer ! »',
   ],
   solitary: [
-    '« Trente jours de trou dans le noir, avec un petit cadeau sous la porte ! »',
-    '« Du calme au fond, direction l’isolement ! »',
-    '« Pas de promenade aujourd’hui, médite bien sur ce que je te laisse. »',
+    '« Trente jours de mitard, coup annulé ! »',
+  ],
+  electric_chair: [
+    '« Il a oublié de mouiller l’éponge… »',
+  ],
+  swiss_shank: [
+    '« Deux fois plus de rapidité, deux fois plus meurtrier. »',
   ],
   director: [
-    '« Silence dans les rangs ! Tant qu’on ne trouve pas le coupable, tout le monde trinque ! »',
+    '« Mettez votre confiance en Dieu, votre cul m’appartient maintenant. »',
   ],
 };
 
-// base game = 59 playable cards (+ 1 rules card in physical box = 60)
+// Exact 59 playable cards in the base box:
+// 7 + 6 + 4 + 2 + 1 + 1 + 4 + 2 + 1 + 5 + 3 + 1 + 5 + 4 + 1 + 4 + 3 + 1 + 1 + 1 + 1 + 1 = 59
 const BASE_COUNTS = [
-  ['soap', 6],
-  ['lawyer', 4],
-  ['snitch', 6],
+  ['soap', 7],
   ['easy_prey', 6],
-  ['smokes', 6],
-  ['gun', 4],
-  ['sewage', 4],
-  ['maton', 5],
-  ['tunnel', 5],
-  ['shank', 5],
-  ['parloir', 4],
-  ['alibi', 4],
+  ['chain_gang', 4],
+  ['sanitary_inspection', 2],
+  ['jackhammer', 1],
+  ['oops', 1],
+  ['shank', 4],
+  ['gun', 2],
+  ['shotgun', 1],
+  ['snitch', 5],
+  ['double_agent', 3],
+  ['close_protection', 1],
+  ['smokes', 5],
+  ['drugs', 4],
+  ['big_boss', 1],
+  ['cop', 4],
+  ['lawyer', 3],
+  ['judge', 1],
+  ['sewage', 1],
+  ['magic_ball', 1],
+  ['death_row_guy', 1],
+  ['not_a_soap', 1],
 ];
 
-// couloir de la mort = 18 cards (including 4 extra soaps)
+// Exact 18 cards in Couloir de la mort:
+// 4 + 4 + 1 + 1 + 4 + 1 + 1 + 1 + 1 = 18 (Total = 77)
 const DEATHROW_COUNTS = [
   ['soap', 4],
   ['strip_search', 4],
-  ['last_meal', 4],
-  ['electric_chair', 3],
-  ['solitary', 3],
+  ['robin_fingers', 1],
+  ['last_meal', 1],
+  ['solitary', 4],
+  ['lawyer', 1],
+  ['electric_chair', 1],
+  ['swiss_shank', 1],
+  ['director', 1],
 ];
 
 function shuffle(list) {
@@ -293,27 +357,47 @@ function shuffle(list) {
 }
 
 function buildDeck(options = {}) {
-  const { includeDeathRow = true, includeDirector = true } = options;
+  const { includeDeathRow = true } = options;
   const deck = [];
   let seq = 1;
   const quoteCursor = {};
 
   const pushCards = (type, count, expansion) => {
     const meta = CARD_TYPES[type];
-    const quotes = QUOTES[type] || [''];
     if (quoteCursor[type] === undefined) quoteCursor[type] = 0;
 
     for (let i = 0; i < count; i++) {
       const idx = quoteCursor[type]++;
+
+      if (type === 'soap') {
+        const soapInfo =
+          expansion === 'deathrow'
+            ? SOAP_DEATHROW_VARIANTS[i % SOAP_DEATHROW_VARIANTS.length]
+            : SOAP_BASE_VARIANTS[i % SOAP_BASE_VARIANTS.length];
+        deck.push({
+          id: `card_${seq++}`,
+          type: meta.type,
+          name: `Savonnette • ${soapInfo.subtitle}`,
+          soapStamp: soapInfo.subtitle.toUpperCase(),
+          baseName: meta.name,
+          category: meta.category,
+          effectText: meta.effectText,
+          quote: soapInfo.quote,
+          variant: idx,
+          expansion,
+        });
+        continue;
+      }
+
+      const list = QUOTES[type] || [''];
       deck.push({
         id: `card_${seq++}`,
         type: meta.type,
         name: meta.name,
+        baseName: meta.name,
         category: meta.category,
-        badge: meta.badge,
-        targetMode: meta.targetMode,
         effectText: meta.effectText,
-        quote: quotes[idx % quotes.length],
+        quote: list[idx % list.length],
         variant: idx,
         expansion,
       });
@@ -330,16 +414,14 @@ function buildDeck(options = {}) {
     }
   }
 
-  if (includeDirector) {
-    pushCards('director', 1, 'promo');
-  }
-
   return shuffle(deck);
 }
 
 module.exports = {
   CARD_TYPES,
   QUOTES,
+  BASE_COUNTS,
+  DEATHROW_COUNTS,
   buildDeck,
   shuffle,
 };

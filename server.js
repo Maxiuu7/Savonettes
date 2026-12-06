@@ -6,9 +6,14 @@ const { Server } = require('socket.io');
 const { CARD_TYPES } = require('./game/cards');
 const {
   createGame,
+  submitButtVote,
+  finalizeButtVote,
+  startAfterButtVote,
   playCard,
-  resolveParloir,
-  submitSewageChoice,
+  resolveRobin,
+  resolvePilePick,
+  submitChairChoice,
+  playAuTrouReaction,
   serializeGameForPlayer,
   computeBotMove,
 } = require('./game/engine');
@@ -27,7 +32,6 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
 });
 
-// fallback to index.html for share links
 app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -89,9 +93,27 @@ function emitRoomState(room) {
     const sock = io.sockets.sockets.get(p.socketId);
     if (!sock) continue;
 
+    let turnRecapView = null;
+    if (room.turnRecap) {
+      const connectedHumans = room.players.filter((pl) => !pl.isBot && pl.connected);
+      const waitingNames = connectedHumans
+        .filter((pl) => !room.turnRecap.ackedIds.has(pl.id))
+        .map((pl) => pl.name);
+
+      turnRecapView = {
+        seq: room.turnRecap.seq,
+        remainingMs: Math.max(0, room.turnRecap.unlockAt - Date.now()),
+        event: room.turnRecap.event,
+        myPrivate: room.turnRecap.privateByPlayer[p.id] || null,
+        acked: room.turnRecap.ackedIds.has(p.id),
+        waitingNames,
+      };
+    }
+
     sock.emit('room_state', {
       ...baseRoom,
       meId: p.id,
+      turnRecap: turnRecapView,
       game: room.game ? serializeGameForPlayer(room.game, p.id) : null,
     });
   }
@@ -102,8 +124,81 @@ function dispatchNotices(room, notices = []) {
     const target = room.players.find((p) => p.id === n.playerId);
     if (!target || target.isBot || !target.socketId) continue;
     const sock = io.sockets.sockets.get(target.socketId);
-    if (sock) sock.emit('private_notice', { text: n.text });
+    if (sock) {
+      sock.emit('private_notice', {
+        text: n.text,
+        kind: n.kind || 'info',
+        cards: n.cards || [],
+      });
+    }
   }
+}
+
+function someoneHumanHasAuTrou(room) {
+  if (!room.game || !room.game.undoSnapshot) return false;
+  return room.players.some((rp) => {
+    if (rp.isBot || !rp.connected) return false;
+    const gp = room.game.players.find((x) => x.id === rp.id);
+    return gp && gp.hand.some((c) => c.type === 'solitary');
+  });
+}
+
+function openTurnRecapIfNeeded(room, notices = []) {
+  if (!room.game || room.game.pending || room.game.chainedCardId || !room.game.lastEvent) {
+    room.turnRecap = null;
+    return;
+  }
+
+  // if game finished, only pause on recap if a connected human holds "Au trou" to potentially save the loser!
+  if (room.game.status === 'finished' && !someoneHumanHasAuTrou(room)) {
+    room.turnRecap = null;
+    recordLossIfFinished(room);
+    return;
+  }
+
+  const connectedHumans = room.players.filter((p) => !p.isBot && p.connected);
+  if (connectedHumans.length === 0) {
+    room.turnRecap = null;
+    recordLossIfFinished(room);
+    return;
+  }
+
+  const privateByPlayer = {};
+  for (const n of notices) {
+    if (!privateByPlayer[n.playerId]) {
+      privateByPlayer[n.playerId] = { text: n.text, cards: [...(n.cards || [])] };
+    } else {
+      privateByPlayer[n.playerId].cards.push(...(n.cards || []));
+    }
+  }
+
+  room.turnRecap = {
+    seq: room.game.lastEvent.seq,
+    startedAt: Date.now(),
+    unlockAt: Date.now() + 1000,
+    event: room.game.lastEvent,
+    ackedIds: new Set(),
+    privateByPlayer,
+  };
+}
+
+function checkTurnRecapComplete(room) {
+  if (!room.turnRecap) return false;
+  const connectedHumans = room.players.filter((p) => !p.isBot && p.connected);
+  const allDone = connectedHumans.every((p) => room.turnRecap.ackedIds.has(p.id));
+  if (!allDone) return false;
+
+  room.turnRecap = null;
+  recordLossIfFinished(room);
+  emitRoomState(room);
+  scheduleBotIfNeeded(room, true);
+  return true;
+}
+
+function getBotDelays(speed) {
+  if (speed === 'slow') return { turn: 3800, step: 1800 };
+  if (speed === 'fast') return { turn: 1600, step: 1000 };
+  return { turn: 2600, step: 1400 };
 }
 
 function recordLossIfFinished(room) {
@@ -114,20 +209,76 @@ function recordLossIfFinished(room) {
   if (loser) loser.losses++;
 }
 
-function scheduleBotIfNeeded(room) {
+function clearRoomTimers(room) {
   if (room.botTimer) {
     clearTimeout(room.botTimer);
     room.botTimer = null;
   }
-  if (!room.game || room.game.status !== 'playing') return;
+  if (room.voteTimer) {
+    clearTimeout(room.voteTimer);
+    room.voteTimer = null;
+  }
+}
+
+function checkButtVoteProgress(room, forceFinalize = false) {
+  if (!room.game || room.game.status !== 'voting' || !room.game.buttVote) return false;
+  if (room.game.buttVote.phase !== 'collecting') return false;
+
+  const activeHumans = room.players.filter(
+    (rp) => !rp.isBot && rp.connected && room.game.players.some((gp) => gp.id === rp.id)
+  );
+  const everyoneVoted = activeHumans.every((hp) => !!room.game.buttVote.votes[hp.id]);
+
+  if (!everyoneVoted && !forceFinalize) return false;
+
+  if (room.voteTimer) {
+    clearTimeout(room.voteTimer);
+    room.voteTimer = null;
+  }
+
+  const res = finalizeButtVote(room.game);
+  emitRoomState(room);
+
+  // let clients watch the tie-breaker roulette (2.7s) or direct election banner (1.7s)
+  const revealMs = res && res.wasTie ? 2700 : 1700;
+  room.voteTimer = setTimeout(() => {
+    room.voteTimer = null;
+    if (!room.game || room.game.status !== 'voting') return;
+    const started = startAfterButtVote(room.game);
+    if (started && started.soapCard) {
+      dispatchNotices(room, [
+        {
+          playerId: started.winner.id,
+          kind: 'received',
+          text: `Élu « Plus belles fesses » : tu reçois « ${started.soapCard.name} » et tu commences !`,
+          cards: [started.soapCard],
+        },
+      ]);
+    }
+    emitRoomState(room);
+    scheduleBotIfNeeded(room);
+  }, revealMs);
+
+  return true;
+}
+
+function scheduleBotIfNeeded(room, afterRecap = false) {
+  if (room.botTimer) {
+    clearTimeout(room.botTimer);
+    room.botTimer = null;
+  }
+  if (!room.game || room.game.status !== 'playing' || room.turnRecap) return;
 
   const move = computeBotMove(room.game);
   if (!move) return;
 
-  const delay = move.action === 'sewage' ? 550 : 1050;
+  const delays = getBotDelays(room.settings.botSpeed);
+  let delay = move.action === 'play' ? delays.turn : delays.step;
+  if (afterRecap && move.action === 'play') delay = 850;
+
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
-    if (!room.game || room.game.status !== 'playing') return;
+    if (!room.game || room.game.status !== 'playing' || room.turnRecap) return;
 
     const freshMove = computeBotMove(room.game);
     if (!freshMove) return;
@@ -135,15 +286,17 @@ function scheduleBotIfNeeded(room) {
     let res = null;
     if (freshMove.action === 'play') {
       res = playCard(room.game, freshMove.playerId, freshMove.payload);
-    } else if (freshMove.action === 'parloir') {
-      res = resolveParloir(room.game, freshMove.playerId, freshMove.payload);
-    } else if (freshMove.action === 'sewage') {
-      res = submitSewageChoice(room.game, freshMove.playerId, freshMove.cardId);
+    } else if (freshMove.action === 'robin') {
+      res = resolveRobin(room.game, freshMove.playerId, freshMove.takeCardId);
+    } else if (freshMove.action === 'pile_pick') {
+      res = resolvePilePick(room.game, freshMove.playerId, freshMove.chosenCardId);
+    } else if (freshMove.action === 'chair') {
+      res = submitChairChoice(room.game, freshMove.playerId, freshMove.targetId);
     }
 
     if (res && res.ok) {
       dispatchNotices(room, res.privateNotices);
-      recordLossIfFinished(room);
+      openTurnRecapIfNeeded(room, res.privateNotices);
       emitRoomState(room);
       scheduleBotIfNeeded(room);
     }
@@ -181,13 +334,15 @@ io.on('connection', (socket) => {
       players: [host],
       settings: {
         includeDeathRow: true,
-        includeDirector: true,
+        botSpeed: 'normal',
       },
       roundCount: 0,
       lastLoserId: null,
       lossRecorded: false,
       game: null,
+      turnRecap: null,
       botTimer: null,
+      voteTimer: null,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -206,7 +361,6 @@ io.on('connection', (socket) => {
       return;
     }
 
-    // reconnect existing player if token matches
     const existing = data.token && room.players.find((p) => p.token === data.token && !p.isBot);
     if (existing) {
       existing.socketId = socket.id;
@@ -253,7 +407,7 @@ io.on('connection', (socket) => {
         code,
         playerId,
         token,
-        joinedMidGame: !!(room.game && room.game.status === 'playing'),
+        joinedMidGame: !!(room.game && (room.game.status === 'playing' || room.game.status === 'voting')),
       });
     }
   });
@@ -282,45 +436,52 @@ io.on('connection', (socket) => {
     if (!room || !player) return;
 
     socket.leave(room.code);
-    if (!room.game || room.game.status !== 'playing') {
-      room.players = room.players.filter((p) => p.id !== player.id);
-      if (room.hostId === player.id) {
-        const nextHuman = room.players.find((p) => !p.isBot && p.connected) || room.players.find((p) => !p.isBot);
-        if (nextHuman) room.hostId = nextHuman.id;
-      }
-      if (!room.players.some((p) => !p.isBot)) {
-        if (room.botTimer) clearTimeout(room.botTimer);
-        rooms.delete(room.code);
-        return;
-      }
-      emitRoomState(room);
-    } else {
-      // convert quitter to bot mid-game so friends aren't blocked
-      player.isBot = true;
-      player.connected = false;
-      player.socketId = null;
-      player.name = `${player.name} (Bot)`;
-      const gp = room.game.players.find((p) => p.id === player.id);
-      if (gp) {
-        gp.isBot = true;
-        gp.name = player.name;
-      }
-      if (room.hostId === player.id) {
-        const nextHuman = room.players.find((p) => !p.isBot && p.connected) || room.players.find((p) => !p.isBot);
-        if (nextHuman) room.hostId = nextHuman.id;
-      }
-      emitRoomState(room);
-      scheduleBotIfNeeded(room);
-    }
-  });
+      if (!room.game || (room.game.status !== 'playing' && room.game.status !== 'voting')) {
+        room.players = room.players.filter((p) => p.id !== player.id);
+        if (room.hostId === player.id) {
+          const nextHuman = room.players.find((p) => !p.isBot && p.connected) || room.players.find((p) => !p.isBot);
+          if (nextHuman) room.hostId = nextHuman.id;
+        }
+        if (!room.players.some((p) => !p.isBot)) {
+          clearRoomTimers(room);
+          rooms.delete(room.code);
+          return;
+        }
+        emitRoomState(room);
+      } else {
+        player.isBot = true;
+        player.connected = false;
+        player.socketId = null;
+        player.name = `${player.name} (Bot)`;
+        const gp = room.game.players.find((p) => p.id === player.id);
+        if (gp) {
+          gp.isBot = true;
+          gp.name = player.name;
+        }
+        if (room.hostId === player.id) {
+          const nextHuman = room.players.find((p) => !p.isBot && p.connected) || room.players.find((p) => !p.isBot);
+          if (nextHuman) room.hostId = nextHuman.id;
+        }
+          if (room.game.status === 'voting') {
+            if (!checkButtVoteProgress(room)) emitRoomState(room);
+          } else if (!checkTurnRecapComplete(room)) {
+            emitRoomState(room);
+            scheduleBotIfNeeded(room);
+          }
+        }
+      });
 
   socket.on('update_settings', (data = {}) => {
     const { room, player } = findRoomAndPlayerBySocket(socket.id);
     if (!room || !player || room.hostId !== player.id) return;
-    if (room.game && room.game.status === 'playing') return;
 
-    if (typeof data.includeDeathRow === 'boolean') room.settings.includeDeathRow = data.includeDeathRow;
-    if (typeof data.includeDirector === 'boolean') room.settings.includeDirector = data.includeDirector;
+    if (['slow', 'normal', 'fast'].includes(data.botSpeed)) {
+      room.settings.botSpeed = data.botSpeed;
+    }
+
+    if (!room.game || room.game.status !== 'playing') {
+      if (typeof data.includeDeathRow === 'boolean') room.settings.includeDeathRow = data.includeDeathRow;
+    }
     emitRoomState(room);
   });
 
@@ -371,7 +532,6 @@ io.on('connection', (socket) => {
       room.players = room.players.filter((p) => p.id !== target.id);
       emitRoomState(room);
     } else if (!target.connected && !target.isBot) {
-      // let host hand over a disconnected friend's seat to a bot mid-round
       target.isBot = true;
       target.name = `${target.name} (Bot)`;
       const gp = room.game.players.find((p) => p.id === target.id);
@@ -379,138 +539,236 @@ io.on('connection', (socket) => {
         gp.isBot = true;
         gp.name = target.name;
       }
+      if (!checkTurnRecapComplete(room)) {
+        emitRoomState(room);
+        scheduleBotIfNeeded(room);
+      }
+    }
+  });
+
+    socket.on('start_game', (data = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || room.hostId !== player.id) return;
+      if (room.players.length < 2) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Il faut au moins 2 joueurs pour lancer la partie.' });
+        return;
+      }
+
+      clearRoomTimers(room);
+      const fromLobby = !room.game;
+      if (fromLobby || data?.withVote) {
+        room.lastLoserId = null;
+      }
+
+      room.roundCount++;
+      room.lossRecorded = false;
+      room.turnRecap = null;
+      room.game = createGame(
+        room.players,
+        { ...room.settings, withButtVote: !room.lastLoserId },
+        room.lastLoserId
+      );
+      emitRoomState(room);
+
+      if (room.game.status === 'voting') {
+        if (!checkButtVoteProgress(room)) {
+          room.voteTimer = setTimeout(() => {
+            checkButtVoteProgress(room, true);
+          }, 15000);
+        }
+      } else {
+        scheduleBotIfNeeded(room);
+      }
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('cast_butt_vote', (data = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+      const res = submitButtVote(room.game, player.id, data.candidateId);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+      if (!checkButtVoteProgress(room)) {
+        emitRoomState(room);
+      }
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('back_to_lobby', () => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || room.hostId !== player.id) return;
+      clearRoomTimers(room);
+      room.turnRecap = null;
+      room.lastLoserId = null;
+      room.game = null;
+      emitRoomState(room);
+    });
+
+    socket.on('play_card', (payload = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+      if (room.turnRecap) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Clique sur OK sur le résumé du tour avant de jouer.' });
+        return;
+      }
+
+      const res = playCard(room.game, player.id, payload);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+
+      dispatchNotices(room, res.privateNotices);
+      openTurnRecapIfNeeded(room, res.privateNotices);
       emitRoomState(room);
       scheduleBotIfNeeded(room);
-    }
-  });
-
-  socket.on('start_game', (_data, ack) => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player || room.hostId !== player.id) return;
-    if (room.players.length < 2) {
-      if (typeof ack === 'function') ack({ ok: false, error: 'Il faut au moins 2 joueurs pour lancer la partie.' });
-      return;
-    }
-
-    room.roundCount++;
-    room.lossRecorded = false;
-    room.game = createGame(room.players, room.settings, room.lastLoserId);
-    emitRoomState(room);
-    scheduleBotIfNeeded(room);
-    if (typeof ack === 'function') ack({ ok: true });
-  });
-
-  socket.on('back_to_lobby', () => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player || room.hostId !== player.id) return;
-    if (room.botTimer) clearTimeout(room.botTimer);
-    room.game = null;
-    emitRoomState(room);
-  });
-
-  socket.on('play_card', (payload = {}, ack) => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player || !room.game) return;
-
-    const res = playCard(room.game, player.id, payload);
-    if (!res.ok) {
-      if (typeof ack === 'function') ack(res);
-      return;
-    }
-
-    dispatchNotices(room, res.privateNotices);
-    recordLossIfFinished(room);
-    emitRoomState(room);
-    scheduleBotIfNeeded(room);
-    if (typeof ack === 'function') ack({ ok: true });
-  });
-
-  socket.on('parloir_action', (payload = {}, ack) => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player || !room.game) return;
-
-    const res = resolveParloir(room.game, player.id, payload);
-    if (!res.ok) {
-      if (typeof ack === 'function') ack(res);
-      return;
-    }
-
-    dispatchNotices(room, res.privateNotices);
-    recordLossIfFinished(room);
-    emitRoomState(room);
-    scheduleBotIfNeeded(room);
-    if (typeof ack === 'function') ack({ ok: true });
-  });
-
-  socket.on('sewage_choice', (payload = {}, ack) => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player || !room.game) return;
-
-    const res = submitSewageChoice(room.game, player.id, payload.cardId);
-    if (!res.ok) {
-      if (typeof ack === 'function') ack(res);
-      return;
-    }
-
-    dispatchNotices(room, res.privateNotices);
-    recordLossIfFinished(room);
-    emitRoomState(room);
-    scheduleBotIfNeeded(room);
-    if (typeof ack === 'function') ack({ ok: true });
-  });
-
-  socket.on('send_taunt', (data = {}) => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player) return;
-
-    const now = Date.now();
-    if (player.lastTauntAt && now - player.lastTauntAt < 1200) return;
-    player.lastTauntAt = now;
-
-    const text = String(data.text || '').trim().slice(0, 48);
-    if (!text) return;
-
-    io.to(room.code).emit('taunt', {
-      playerId: player.id,
-      playerName: player.name,
-      avatar: player.avatar,
-      text,
+      if (typeof ack === 'function') ack({ ok: true });
     });
+
+    socket.on('robin_action', (payload = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+
+      const res = resolveRobin(room.game, player.id, payload.takeCardId);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+
+      dispatchNotices(room, res.privateNotices);
+      openTurnRecapIfNeeded(room, res.privateNotices);
+      emitRoomState(room);
+      scheduleBotIfNeeded(room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('pile_pick_action', (payload = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+
+      const res = resolvePilePick(room.game, player.id, payload.chosenCardId);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+
+      dispatchNotices(room, res.privateNotices);
+      openTurnRecapIfNeeded(room, res.privateNotices);
+      emitRoomState(room);
+      scheduleBotIfNeeded(room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('chair_choice', (payload = {}, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+
+      const res = submitChairChoice(room.game, player.id, payload.targetId);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+
+      dispatchNotices(room, res.privateNotices);
+      openTurnRecapIfNeeded(room, res.privateNotices);
+      emitRoomState(room);
+      scheduleBotIfNeeded(room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('react_au_trou', (_data, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.game) return;
+
+      // if cancelling a dropped soap, revert any recorded loss
+      room.lossRecorded = false;
+      const res = playAuTrouReaction(room.game, player.id);
+      if (!res.ok) {
+        if (typeof ack === 'function') ack(res);
+        return;
+      }
+
+      openTurnRecapIfNeeded(room, []);
+      emitRoomState(room);
+      scheduleBotIfNeeded(room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('ack_turn_recap', (_data, ack) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player || !room.turnRecap) return;
+
+      if (Date.now() < room.turnRecap.unlockAt - 250) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Attends la fin du compte à rebours.' });
+        return;
+      }
+
+      room.turnRecap.ackedIds.add(player.id);
+        if (room.game && room.game.status === 'voting') {
+          if (!checkButtVoteProgress(room)) emitRoomState(room);
+        } else if (!checkTurnRecapComplete(room)) {
+          emitRoomState(room);
+        }
+        if (typeof ack === 'function') ack({ ok: true });
+      });
+
+    socket.on('send_taunt', (data = {}) => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player) return;
+
+      const now = Date.now();
+      if (player.lastTauntAt && now - player.lastTauntAt < 1200) return;
+      player.lastTauntAt = now;
+
+      const text = String(data.text || '').trim().slice(0, 48);
+      if (!text) return;
+
+      io.to(room.code).emit('taunt', {
+        playerId: player.id,
+        playerName: player.name,
+        avatar: player.avatar,
+        text,
+      });
+    });
+
+    socket.on('disconnect', () => {
+      const { room, player } = findRoomAndPlayerBySocket(socket.id);
+      if (!room || !player) return;
+
+      player.connected = false;
+      player.socketId = null;
+
+      if (room.hostId === player.id) {
+        const nextHost = room.players.find((p) => !p.isBot && p.connected);
+        if (nextHost) room.hostId = nextHost.id;
+      }
+
+        if (room.game && room.game.status === 'voting') {
+          if (!checkButtVoteProgress(room)) emitRoomState(room);
+        } else if (!checkTurnRecapComplete(room)) {
+          emitRoomState(room);
+        }
+      });
   });
 
-  socket.on('disconnect', () => {
-    const { room, player } = findRoomAndPlayerBySocket(socket.id);
-    if (!room || !player) return;
-
-    player.connected = false;
-    player.socketId = null;
-
-    if (room.hostId === player.id) {
-      const nextHost = room.players.find((p) => !p.isBot && p.connected);
-      if (nextHost) room.hostId = nextHost.id;
+  setInterval(() => {
+    const cutoff = Date.now() - 4 * 60 * 60 * 1000;
+    for (const [code, room] of rooms.entries()) {
+      const anyoneOnline = room.players.some((p) => !p.isBot && p.connected);
+      if (!anyoneOnline && room.updatedAt < cutoff) {
+        clearRoomTimers(room);
+        rooms.delete(code);
+      }
     }
+  }, 30 * 60 * 1000).unref();
 
-    emitRoomState(room);
-  });
-});
-
-// clean up idle rooms every 30 minutes
-setInterval(() => {
-  const cutoff = Date.now() - 4 * 60 * 60 * 1000;
-  for (const [code, room] of rooms.entries()) {
-    const anyoneOnline = room.players.some((p) => !p.isBot && p.connected);
-    if (!anyoneOnline && room.updatedAt < cutoff) {
-      if (room.botTimer) clearTimeout(room.botTimer);
-      rooms.delete(code);
-    }
+  const PORT = process.env.PORT || 3000;
+  if (require.main === module) {
+    server.listen(PORT, () => {
+      console.log(`Serveur Lâche pas la savonnette lancé sur http://localhost:${PORT}`);
+    });
   }
-}, 30 * 60 * 1000).unref();
 
-const PORT = process.env.PORT || 3000;
-if (require.main === module) {
-  server.listen(PORT, () => {
-    console.log(`Serveur Lâche pas la savonnette lancé sur http://localhost:${PORT}`);
-  });
-}
-
-module.exports = { app, server, io, rooms };
+  module.exports = { app, server, io, rooms };
