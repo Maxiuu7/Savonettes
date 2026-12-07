@@ -282,14 +282,18 @@
     <div class="modal-card modal-wide gameover-card">
       <div id="gameover-headline" class="gameover-headline">SAVONNETTE LÂCHÉE !</div>
       <div id="gameover-loser-box" class="gameover-loser-box"></div>
-      <div id="gameover-dropped-card" class="gameover-dropped-card"></div>
 
-      <h3 class="standings-title">RAPPORT DE FIN DE DOUCHE</h3>
-      <div id="gameover-standings" class="gameover-standings"></div>
+      <div class="gameover-main-row">
+        <div id="gameover-dropped-card" class="gameover-dropped-card"></div>
+        <div class="gameover-standings-col">
+          <h3 class="standings-title">RAPPORT DE FIN DE DOUCHE</h3>
+          <div id="gameover-standings" class="gameover-standings"></div>
+        </div>
+      </div>
 
-      <div class="modal-actions">
-        <button id="btn-rematch" class="btn btn-crimson btn-lg hidden">NOUVELLE MANCHE (LE PERDANT PREND LA SAVONNETTE)</button>
-        <button id="btn-rematch-vote" class="btn btn-mustard hidden">REVOTER LES PLUS BELLES FESSES</button>
+      <div class="modal-actions gameover-actions">
+        <button id="btn-rematch" class="btn btn-crimson hidden">NOUVELLE MANCHE (LE PERDANT COMMENCE)</button>
+        <button id="btn-rematch-vote" class="btn btn-mustard hidden">REVOTER LES FESSES</button>
         <button id="btn-back-lobby" class="btn btn-paper hidden">RETOUR AU SALON</button>
         <button id="btn-hide-gameover" class="btn btn-paper btn-sm">VOIR LA TABLE</button>
       </div>

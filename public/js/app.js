@@ -89,6 +89,18 @@ function showToast(msg) {
   setTimeout(() => el.remove(), 3800);
 }
 
+function closeAllGameModals() {
+  clearRecapTimers();
+  clearVoteTimers();
+  state.recapSeqShown = null;
+  state.voteResolvedRound = null;
+  state.gameoverHidden = false;
+  $('modal-gameover').classList.add('hidden');
+  $('modal-turn-recap').classList.add('hidden');
+  $('modal-picker').classList.add('hidden');
+  $('modal-butt-vote').classList.add('hidden');
+}
+
 function switchScreen(screenId) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(screenId).classList.add('active');
@@ -1449,6 +1461,7 @@ socket.on('room_state', (room) => {
   history.replaceState(null, '', `/?code=${room.code}`);
 
   if (!room.game) {
+    closeAllGameModals();
     handleTransitionsAndAnimations(room);
     switchScreen('screen-lobby');
     renderLobby();
@@ -1481,6 +1494,7 @@ socket.on('taunt', ({ playerId, text }) => {
 });
 
 socket.on('kicked', () => {
+  closeAllGameModals();
   state.room = null;
   sessionStorage.removeItem('savon_room_code');
   history.replaceState(null, '', '/');
@@ -1586,6 +1600,7 @@ function bindEvents() {
   });
 
   const leaveCurrentRoom = () => {
+    closeAllGameModals();
     socket.emit('leave_room');
     state.room = null;
     state.draft = null;
@@ -1643,7 +1658,10 @@ function bindEvents() {
     });
   });
 
-  $('btn-back-lobby').onclick = () => socket.emit('back_to_lobby');
+  $('btn-back-lobby').onclick = () => {
+    closeAllGameModals();
+    socket.emit('back_to_lobby');
+  };
   $('btn-hide-gameover').onclick = () => {
     state.gameoverHidden = true;
     $('modal-gameover').classList.add('hidden');
