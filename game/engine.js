@@ -467,12 +467,6 @@ function playCard(game, playerId, payload = {}) {
     }
   }
 
-  if (card.type === 'chain_gang' && game.deck.length >= 2 && otherActive.length > 0) {
-    if (!otherActive.some((p) => p.id === targetId)) {
-      return { ok: false, error: 'Choisis à quel joueur donner la seconde carte.' };
-    }
-  }
-
   if (card.type === 'cop') {
     const copTargets = game.players.filter((p) =>
       p.id === actor.id ? remainingHand.length > 0 : p.hand.length > 0
@@ -665,11 +659,9 @@ function playCard(game, playerId, payload = {}) {
       }
 
       const drawnCards = [game.deck.pop(), game.deck.pop()];
-      const target = otherActive.find((p) => p.id === targetId);
       game.pending = {
         type: 'chain_gang',
         actorId: actor.id,
-        targetId: target.id,
         card,
         drawnCards,
       };
@@ -679,14 +671,12 @@ function playCard(game, playerId, payload = {}) {
         actorId: actor.id,
         actorName: actor.name,
         actorAvatar: actor.avatar,
-        targetId: target.id,
-        targetName: target.name,
         card,
         headline: `${actor.name} pioche 2 cartes avec « Chain Gang »…`,
-        subtext: `Il les regarde, en garde une et va donner l’autre à ${target.name} !`,
+        subtext: 'Il les regarde, en garde une et choisit à qui refiler l’autre !',
         transfers: [playTransfer, { kind: 'draw', from: 'deck', to: actor.id, count: 2 }],
       });
-      pushLog(game, `${actor.name} pioche 2 cartes avec « Chain Gang » et choisit laquelle refiler à ${target.name}…`, 'warn');
+      pushLog(game, `${actor.name} pioche 2 cartes avec « Chain Gang » et choisit laquelle garder et à qui donner l’autre…`, 'warn');
       return { ok: true, privateNotices };
     }
 
@@ -1775,8 +1765,8 @@ function resolveRobin(game, playerId, takeCardId) {
   return { ok: true, privateNotices };
 }
 
-// resolve Juge (pick from deck -> shuffle -> play immediately), Remontée d'égouts (pick from discard -> play immediately), or Directeur (pick from deck -> give to target -> shuffle)
-function resolvePilePick(game, playerId, chosenCardId) {
+// resolve Juge (pick from deck -> shuffle -> play immediately), Remontée d'égouts (pick from discard -> play immediately), Directeur, or Chain Gang
+function resolvePilePick(game, playerId, chosenCardId, targetId = null) {
   if (!game.pending || !['judge', 'sewage_pick', 'director', 'chain_gang'].includes(game.pending.type)) {
     return { ok: false, error: 'Aucune sélection en cours.' };
   }
@@ -1795,7 +1785,10 @@ function resolvePilePick(game, playerId, chosenCardId) {
 
     const keepCard = drawn[keepIdx];
     const giveCard = drawn[1 - keepIdx];
-    const target = game.players.find((p) => p.id === game.pending.targetId);
+    const otherActive = game.players.filter((p) => p.id !== actor.id && !p.isSafe);
+    const resolvedTargetId = targetId || game.pending.targetId || (otherActive.length === 1 ? otherActive[0].id : null);
+    const target = otherActive.find((p) => p.id === resolvedTargetId);
+    if (!target) return { ok: false, error: 'Choisis à qui donner la seconde carte.' };
 
     actor.hand.push(keepCard);
     actor.isSafe = false;
@@ -2106,6 +2099,10 @@ function serializeGameForPlayer(game, viewerId) {
               ? p.drawnCards
               : p.previewDeck
             : null,
+        validTargets:
+          p.type === 'chain_gang' && p.actorId === viewerId
+            ? game.players.filter((pl) => pl.id !== p.actorId && !pl.isSafe).map((pl) => ({ id: pl.id, name: pl.name }))
+            : null,
       };
     } else if (p.type === 'sewage_pick') {
       const options = eligibleDiscardCards(game, p.card ? p.card.id : null);
@@ -2236,7 +2233,10 @@ function computeBotMove(game) {
 
     if (p.type === 'chain_gang') {
       const keep = p.drawnCards.find((c) => c.type !== 'soap') || p.drawnCards[0];
-      return { action: 'pile_pick', playerId: actor.id, chosenCardId: keep.id };
+      const otherActive = game.players
+        .filter((pl) => pl.id !== actor.id && !pl.isSafe)
+        .sort((a, b) => a.hand.length - b.hand.length);
+      return { action: 'pile_pick', playerId: actor.id, chosenCardId: keep.id, targetId: otherActive[0]?.id || null };
     }
   }
 
@@ -2305,7 +2305,6 @@ function computeBotMove(game) {
     case 'robin_fingers':
     case 'director':
     case 'big_boss':
-    case 'chain_gang':
       if (victim) payload.targetId = victim.id;
       break;
     case 'death_row_guy':

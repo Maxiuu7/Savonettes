@@ -68,6 +68,8 @@ const state = {
   rouletteTimer: null,
   voteResolvedRound: null,
   gameoverHidden: false,
+  gameOverUnlockAt: 0,
+  gameOverTickTimer: null,
   tauntTimers: {},
 };
 
@@ -384,6 +386,7 @@ function buildDraftForCard(card, game, meId) {
     maxOwnCards: 0,
     onlySoaps: false,
     chosenCardIds: [],
+    isDistribute: false,
     distributeTargets: {},
     needsNamedType: false,
     namedType: null,
@@ -406,13 +409,7 @@ function buildDraftForCard(card, game, meId) {
       break;
 
     case 'chain_gang':
-      if (game.deckCount === 0) {
-        draft.effectIgnored = true;
-      } else if (game.deckCount >= 2 && otherActive.length > 0) {
-        draft.needsTarget = true;
-        draft.validTargets = otherActive;
-        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-      }
+      if (game.deckCount === 0) draft.effectIgnored = true;
       break;
 
     case 'shank':
@@ -495,11 +492,10 @@ function buildDraftForCard(card, game, meId) {
 
     case 'close_protection':
       if (remaining.length > 0 && otherActive.length > 0) {
-        draft.needsTarget = true;
+        draft.isDistribute = true;
         draft.validTargets = otherActive;
         draft.minOwnCards = 1;
         draft.maxOwnCards = Math.min(3, remaining.length);
-        if (otherActive.length === 1) draft.targetId = otherActive[0].id;
       } else draft.effectIgnored = true;
       break;
 
@@ -550,6 +546,12 @@ function isDraftReady(draft, game) {
       return false;
     }
   }
+  if (draft.isDistribute && !draft.effectIgnored) {
+    const validIds = new Set(draft.validTargets.map((t) => t.id));
+    if (!draft.chosenCardIds.every((cid) => validIds.has(draft.distributeTargets[cid]))) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -571,10 +573,10 @@ function sendPlayDraft() {
   if (d.chosenCardIds.length > 0) payload.chosenCardIds = d.chosenCardIds;
   if (d.needsNamedType) payload.namedType = d.namedType;
 
-  if (d.card.type === 'close_protection' && d.chosenCardIds.length > 0 && d.targetId) {
+  if (d.card.type === 'close_protection' && d.chosenCardIds.length > 0) {
     payload.assignments = d.chosenCardIds.map((cid) => ({
       cardId: cid,
-      targetId: d.distributeTargets[cid] || d.targetId,
+      targetId: d.distributeTargets[cid],
     }));
   }
 
@@ -612,8 +614,10 @@ function renderLobby() {
   if (!room) return;
   const isHost = room.hostId === room.meId;
 
+  const maxPlayers = room.settings.includeDeathRow ? 10 : 8;
   $('lobby-code').textContent = room.code;
   $('lobby-count').textContent = String(room.lobbyPlayers.length);
+  $('lobby-max').textContent = String(maxPlayers);
 
   $('lobby-players').innerHTML = room.lobbyPlayers
     .map((p) => {
@@ -636,9 +640,9 @@ function renderLobby() {
     })
     .join('');
 
-  $('host-bot-row').classList.toggle('hidden', !isHost || room.lobbyPlayers.length >= 8);
+  $('host-bot-row').classList.toggle('hidden', !isHost || room.lobbyPlayers.length >= maxPlayers);
   $('opt-deathrow').checked = !!room.settings.includeDeathRow;
-  $('opt-deathrow').disabled = !isHost;
+  $('opt-deathrow').disabled = !isHost || room.lobbyPlayers.length > 8;
 
   const startBtn = $('btn-start-game');
   startBtn.classList.toggle('hidden', !isHost);
@@ -903,6 +907,36 @@ function renderActionPanel(room, game) {
     `;
   }
 
+  if (d.isDistribute && !d.effectIgnored) {
+    if (d.chosenCardIds.length === 0) {
+      controlsHtml += `<div class="target-label">Clique sur 1 à ${maxOwn} carte(s) de ta main, puis choisis à qui donner chacune.</div>`;
+    } else {
+      controlsHtml += `
+        <div class="distribute-list">
+          ${d.chosenCardIds
+            .map((cid) => {
+              const c = game.myHand.find((x) => x.id === cid);
+              const assignedId = d.distributeTargets[cid] || '';
+              return `
+                <div class="distribute-row">
+                  <span class="distribute-card-name">${esc(c ? c.name : 'Carte')} →</span>
+                  <div class="target-pills">
+                    ${d.validTargets
+                      .map(
+                        (t) =>
+                          `<button type="button" class="target-pill ${assignedId === t.id ? 'selected' : ''}" data-dist-card="${esc(cid)}" data-dist-target="${esc(t.id)}">${esc(t.name)}</button>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+  }
+
   if (d.needsNamedType && !d.effectIgnored) {
     const extOnly = new Set(['strip_search', 'robin_fingers', 'last_meal', 'solitary', 'electric_chair', 'swiss_shank', 'director']);
     const includeExp = game.settings?.includeDeathRow !== false;
@@ -953,6 +987,14 @@ function renderActionPanel(room, game) {
       if (state.draft.chosenCardIds.length > newMax) {
         state.draft.chosenCardIds = state.draft.chosenCardIds.slice(0, newMax);
       }
+      sfx.pop();
+      renderGame();
+    };
+  });
+
+  panel.querySelectorAll('[data-dist-card]').forEach((btn) => {
+    btn.onclick = () => {
+      state.draft.distributeTargets[btn.dataset.distCard] = btn.dataset.distTarget;
       sfx.pop();
       renderGame();
     };
@@ -1222,13 +1264,21 @@ function renderButtVoteModal(room, game) {
 
 function renderPickerModal(room, game) {
   const modal = $('modal-picker');
+  const targetsRow = $('picker-targets-row');
   const p = game.pending;
   if (!p || p.actorId !== room.meId || !['robin', 'judge', 'sewage_pick', 'director', 'chain_gang'].includes(p.type)) {
+    state.chainKeepCardId = null;
+    state.chainTargetId = null;
+    targetsRow.classList.add('hidden');
+    targetsRow.innerHTML = '';
     modal.classList.add('hidden');
     return;
   }
 
   let cards = [];
+  targetsRow.classList.add('hidden');
+  targetsRow.innerHTML = '';
+
   if (p.type === 'robin') {
     $('picker-title').textContent = `Robin des Doigts — main de ${p.targetName}`;
     $('picker-subtitle').textContent = 'Clique sur la carte précise que tu veux lui voler !';
@@ -1246,13 +1296,50 @@ function renderPickerModal(room, game) {
     $('picker-subtitle').textContent = `Clique sur 1 carte de la pioche à donner directement à ${p.targetName} !`;
     cards = p.deckOptions || [];
   } else if (p.type === 'chain_gang') {
-    $('picker-title').textContent = 'Chain Gang — choisis la carte que tu GARDES';
-    $('picker-subtitle').textContent = `Tu as pioché ces 2 cartes : clique sur celle que tu gardes (l'autre ira à ${p.targetName}) !`;
+    const targets = p.validTargets || [];
+    if (targets.length === 1 && !state.chainTargetId) {
+      state.chainTargetId = targets[0].id;
+    } else if (state.chainTargetId && !targets.some((t) => t.id === state.chainTargetId)) {
+      state.chainTargetId = null;
+    }
+
+    $('picker-title').textContent = 'Chain Gang — 2 cartes piochées';
+    $('picker-subtitle').textContent =
+      'Choisis la carte que tu GARDES et le joueur à qui donner l’autre !';
     cards = p.deckOptions || [];
+
+    targetsRow.classList.remove('hidden');
+    targetsRow.innerHTML = `
+      <span class="target-label">Donner l'autre carte à :</span>
+      <div class="target-pills">
+        ${targets
+          .map(
+            (t) =>
+              `<button type="button" class="target-pill ${state.chainTargetId === t.id ? 'selected' : ''}" data-chain-target="${esc(t.id)}">${esc(t.name)}</button>`
+          )
+          .join('')}
+      </div>
+    `;
+    targetsRow.querySelectorAll('[data-chain-target]').forEach((btn) => {
+      btn.onclick = () => {
+        state.chainTargetId = btn.dataset.chainTarget;
+        sfx.pop();
+        if (state.chainKeepCardId) {
+          socket.emit('pile_pick_action', { chosenCardId: state.chainKeepCardId, targetId: state.chainTargetId }, (res) => {
+            if (res && !res.ok) showToast(res.error);
+          });
+        } else {
+          renderPickerModal(room, game);
+        }
+      };
+    });
   }
 
   $('picker-cards-grid').innerHTML = cards
-    .map((c) => renderCardHtml(c, 'interactive'))
+    .map((c) => {
+      const extra = p.type === 'chain_gang' && state.chainKeepCardId === c.id ? 'interactive selected-main' : 'interactive';
+      return renderCardHtml(c, extra);
+    })
     .join('');
   modal.classList.remove('hidden');
 }
@@ -1288,6 +1375,32 @@ function updateRecapButtonState() {
   }
 }
 
+function highlightPlayerNamesHtml(text, room) {
+  const raw = String(text || '');
+  if (!raw || !room) return esc(raw);
+  const names = [];
+  const seen = new Set();
+  for (const list of [room.game?.players, room.lobbyPlayers]) {
+    if (!Array.isArray(list)) continue;
+    for (const p of list) {
+      if (p?.name && !seen.has(p.name)) {
+        seen.add(p.name);
+        names.push(p.name);
+      }
+    }
+  }
+  if (names.length === 0) return esc(raw);
+  names.sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(
+    `(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`,
+    'g'
+  );
+  return raw
+    .split(pattern)
+    .map((part, idx) => (idx % 2 === 1 ? `<span class="recap-player-name">${esc(part)}</span>` : esc(part)))
+    .join('');
+}
+
 function renderTurnRecapModal(room) {
   const modal = $('modal-turn-recap');
   const recap = room.turnRecap;
@@ -1309,8 +1422,8 @@ function renderTurnRecapModal(room) {
       if (!state.room || !state.room.turnRecap || state.dismissedRecapSeq === recap.seq) return;
       const ev = recap.event || {};
       $('recap-tag').textContent = 'RAPPORT DU MATON — FIN DU TOUR';
-      $('recap-headline').textContent = ev.headline || 'Tour terminé !';
-      $('recap-subtext').textContent = ev.subtext || '';
+      $('recap-headline').innerHTML = highlightPlayerNamesHtml(ev.headline || 'Tour terminé !', state.room);
+      $('recap-subtext').innerHTML = highlightPlayerNamesHtml(ev.subtext || '', state.room);
       $('recap-card-slot').innerHTML = ev.card ? renderCardHtml(ev.card) : '';
 
       const extraBox = $('recap-extra-box');
@@ -1322,7 +1435,7 @@ function renderTurnRecapModal(room) {
           )
           .join('');
         extraBox.innerHTML = `
-          <div class="recap-extra-title">${esc(recap.myPrivate.text)}</div>
+          <div class="recap-extra-title">${highlightPlayerNamesHtml(recap.myPrivate.text, state.room)}</div>
           <div class="received-chips">${pills}</div>
         `;
         extraBox.classList.remove('hidden');
@@ -1354,10 +1467,38 @@ function renderTurnRecapModal(room) {
   }
 }
 
+function clearGameOverTimer() {
+  if (state.gameOverTickTimer) {
+    clearInterval(state.gameOverTickTimer);
+    state.gameOverTickTimer = null;
+  }
+}
+
+function updateGameOverButtonsState() {
+  const remainingMs = Math.max(0, state.gameOverUnlockAt - Date.now());
+  const secs = Math.ceil(remainingMs / 1000);
+  const locked = remainingMs > 0;
+
+  const rematchBtn = $('btn-rematch');
+  const voteBtn = $('btn-rematch-vote');
+  const lobbyBtn = $('btn-back-lobby');
+
+  rematchBtn.disabled = locked;
+  voteBtn.disabled = locked;
+  lobbyBtn.disabled = locked;
+
+  rematchBtn.textContent = locked
+    ? `NOUVELLE MANCHE (${secs}s)`
+    : 'NOUVELLE MANCHE (LE PERDANT COMMENCE)';
+  voteBtn.textContent = locked ? `REVOTER LES FESSES (${secs}s)` : 'REVOTER LES FESSES';
+  lobbyBtn.textContent = locked ? `RETOUR AU SALON (${secs}s)` : 'RETOUR AU SALON';
+}
+
 function renderGameOverModal(room, game) {
   const modal = $('modal-gameover');
   const recapOpen = !!(room.turnRecap && state.dismissedRecapSeq !== room.turnRecap.seq);
   if (game.status !== 'finished' || recapOpen || state.gameoverHidden) {
+    clearGameOverTimer();
     modal.classList.add('hidden');
     return;
   }
@@ -1405,6 +1546,16 @@ function renderGameOverModal(room, game) {
   $('btn-rematch').classList.toggle('hidden', !isHost);
   $('btn-rematch-vote').classList.toggle('hidden', !isHost);
   $('btn-back-lobby').classList.toggle('hidden', !isHost);
+
+  updateGameOverButtonsState();
+  if (isHost && state.gameOverUnlockAt > Date.now() && !state.gameOverTickTimer) {
+    state.gameOverTickTimer = setInterval(() => {
+      if (!state.room?.game || state.room.game.status !== 'finished' || Date.now() >= state.gameOverUnlockAt) {
+        clearGameOverTimer();
+      }
+      updateGameOverButtonsState();
+    }, 150);
+  }
 }
 
 function syncTauntTargets(room, game) {
@@ -1466,6 +1617,13 @@ function handleTransitionsAndAnimations(room) {
     const isInitialMidGameLoad = state.lastAnimatedSeq === null && ev.seq > 1;
     state.lastAnimatedSeq = ev.seq;
     if (!isInitialMidGameLoad) animateEventTransfers(room, ev);
+  }
+
+  if (game.status === 'finished') {
+    state.gameOverUnlockAt = Date.now() + (room.gameOverLockRemainingMs || 0);
+  } else {
+    state.gameOverUnlockAt = 0;
+    clearGameOverTimer();
   }
 
   if (game.status === 'finished' && state.lastGameStatus !== 'finished') {
@@ -1726,10 +1884,17 @@ function bindEvents() {
       const maxOwn = getEffectiveMaxOwnCards(state.draft, game);
       if (idx !== -1) {
         state.draft.chosenCardIds.splice(idx, 1);
+        delete state.draft.distributeTargets[card.id];
       } else if (maxOwn === 1) {
         state.draft.chosenCardIds = [card.id];
+        if (state.draft.isDistribute && state.draft.validTargets.length === 1) {
+          state.draft.distributeTargets[card.id] = state.draft.validTargets[0].id;
+        }
       } else if (state.draft.chosenCardIds.length < maxOwn) {
         state.draft.chosenCardIds.push(card.id);
+        if (state.draft.isDistribute && state.draft.validTargets.length === 1) {
+          state.draft.distributeTargets[card.id] = state.draft.validTargets[0].id;
+        }
       } else {
         return showToast(`Maximum ${maxOwn} carte(s) pour cet effet.`);
       }
@@ -1774,6 +1939,16 @@ function bindEvents() {
       socket.emit('robin_action', { takeCardId: cid }, (res) => {
         if (res && !res.ok) showToast(res.error);
       });
+    } else if (pType === 'chain_gang') {
+      state.chainKeepCardId = cid;
+      if (state.chainTargetId) {
+        socket.emit('pile_pick_action', { chosenCardId: cid, targetId: state.chainTargetId }, (res) => {
+          if (res && !res.ok) showToast(res.error);
+        });
+      } else {
+        showToast('Maintenant choisis le joueur à qui donner l’autre carte !');
+        renderPickerModal(state.room, state.room.game);
+      }
     } else {
       socket.emit('pile_pick_action', { chosenCardId: cid }, (res) => {
         if (res && !res.ok) showToast(res.error);

@@ -135,9 +135,9 @@ function runEngineTests() {
   gChain.players[0].hand = [{ id: 'cg1', type: 'chain_gang', name: 'Chain Gang', category: 'plum' }];
   gChain.players[1].hand = [{ id: 'p2c', type: 'shank', name: 'Surin', category: 'red' }];
 
-  assert.strictEqual(playCard(gChain, 'p1', { cardId: 'cg1', targetId: 'p2' }).ok, true);
+  assert.strictEqual(playCard(gChain, 'p1', { cardId: 'cg1' }).ok, true);
   assert.strictEqual(gChain.pending.type, 'chain_gang');
-  assert.strictEqual(resolvePilePick(gChain, 'p1', 'cg_cop').ok, true);
+  assert.strictEqual(resolvePilePick(gChain, 'p1', 'cg_cop', 'p2').ok, true);
   assert(gChain.players[0].hand.some((c) => c.id === 'cg_cop'), 'p1 keeps cg_cop');
   assert(gChain.players[1].hand.some((c) => c.id === 'cg_soap'), 'p2 receives cg_soap');
 
@@ -231,7 +231,7 @@ function runEngineTests() {
       let res;
       if (move.action === 'play') res = playCard(sim, move.playerId, move.payload);
       else if (move.action === 'robin') res = resolveRobin(sim, move.playerId, move.takeCardId);
-      else if (move.action === 'pile_pick') res = resolvePilePick(sim, move.playerId, move.chosenCardId);
+      else if (move.action === 'pile_pick') res = resolvePilePick(sim, move.playerId, move.chosenCardId, move.targetId);
       else if (move.action === 'chair') res = submitChairChoice(sim, move.playerId, move.targetId);
       assert(res && res.ok, `Bot move failed: ${JSON.stringify(res)} on ${JSON.stringify(move)}`);
     }

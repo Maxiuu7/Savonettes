@@ -46,7 +46,14 @@ const BOT_PRESETS = [
   { name: 'Jojo Labulle', avatar: 'p5' },
   { name: 'Boris du Bloc B', avatar: 'p6' },
   { name: 'La Fouine', avatar: 'p7' },
+  { name: 'Riton la Lame', avatar: 'p8' },
+  { name: 'Pépé Savon', avatar: 'p1' },
+  { name: 'Momo la Douche', avatar: 'p3' },
 ];
+
+function getMaxPlayers(room) {
+  return room.settings?.includeDeathRow ? 10 : 8;
+}
 
 function generateCode() {
   for (let tries = 0; tries < 50; tries++) {
@@ -86,6 +93,10 @@ function emitRoomState(room) {
       connected: p.connected,
       losses: p.losses,
     })),
+    gameOverLockRemainingMs:
+      room.game && room.game.status === 'finished'
+        ? Math.max(0, (room.gameOverUnlockAt || 0) - Date.now())
+        : 0,
     cardCatalog: CARD_TYPES,
   };
 
@@ -160,6 +171,7 @@ function getBotDelays(speed) {
 function recordLossIfFinished(room) {
   if (!room.game || room.game.status !== 'finished' || room.lossRecorded) return;
   room.lossRecorded = true;
+  room.gameOverUnlockAt = Date.now() + 3000;
   room.lastLoserId = room.game.loserId;
   const loser = room.players.find((p) => p.id === room.game.loserId);
   if (loser) loser.losses++;
@@ -244,7 +256,7 @@ function scheduleBotIfNeeded(room) {
     } else if (freshMove.action === 'robin') {
       res = resolveRobin(room.game, freshMove.playerId, freshMove.takeCardId);
     } else if (freshMove.action === 'pile_pick') {
-      res = resolvePilePick(room.game, freshMove.playerId, freshMove.chosenCardId);
+      res = resolvePilePick(room.game, freshMove.playerId, freshMove.chosenCardId, freshMove.targetId);
     } else if (freshMove.action === 'chair') {
       res = submitChairChoice(room.game, freshMove.playerId, freshMove.targetId);
     }
@@ -335,8 +347,16 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (room.players.length >= 8) {
-      if (typeof ack === 'function') ack({ ok: false, error: 'Ce salon est complet (8 joueurs max).' });
+    const maxPlayers = getMaxPlayers(room);
+    if (room.players.length >= maxPlayers) {
+      if (typeof ack === 'function') {
+        ack({
+          ok: false,
+          error: room.settings.includeDeathRow
+            ? 'Ce salon est complet (10 joueurs max).'
+            : 'Ce salon est complet (8 joueurs max sans le DLC).',
+        });
+      }
       return;
     }
 
@@ -435,7 +455,13 @@ io.on('connection', (socket) => {
     }
 
     if (!room.game || room.game.status !== 'playing') {
-      if (typeof data.includeDeathRow === 'boolean') room.settings.includeDeathRow = data.includeDeathRow;
+      if (typeof data.includeDeathRow === 'boolean') {
+        if (!data.includeDeathRow && room.players.length > 8) {
+          socket.emit('error_toast', 'Impossible de retirer le DLC avec plus de 8 joueurs dans le salon.');
+        } else {
+          room.settings.includeDeathRow = data.includeDeathRow;
+        }
+      }
     }
     emitRoomState(room);
   });
@@ -444,15 +470,16 @@ io.on('connection', (socket) => {
     const { room, player } = findRoomAndPlayerBySocket(socket.id);
     if (!room || !player || room.hostId !== player.id) return;
     if (room.game && room.game.status === 'playing') return;
-    if (room.players.length >= 8) {
-      if (typeof ack === 'function') ack({ ok: false, error: 'Salon complet (8 max).' });
+    const maxPlayers = getMaxPlayers(room);
+    if (room.players.length >= maxPlayers) {
+      if (typeof ack === 'function') ack({ ok: false, error: `Salon complet (${maxPlayers} max).` });
       return;
     }
 
     const usedNames = new Set(room.players.map((p) => p.name));
     const preset = BOT_PRESETS.find((b) => !usedNames.has(b.name)) || {
       name: `Détenu #${Math.floor(100 + Math.random() * 900)}`,
-      avatar: '🧼',
+      avatar: 'p8',
     };
 
     room.players.push({
@@ -543,6 +570,14 @@ io.on('connection', (socket) => {
         if (typeof ack === 'function') ack({ ok: false, error: 'Il faut au moins 2 joueurs pour lancer la partie.' });
         return;
       }
+      if (!room.settings.includeDeathRow && room.players.length > 8) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Active le DLC Couloir de la mort pour jouer à plus de 8.' });
+        return;
+      }
+      if (room.game && room.game.status === 'finished' && room.gameOverUnlockAt && Date.now() < room.gameOverUnlockAt) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Attends 3s qu’un joueur puisse sauver le perdant avec « Au trou ! ».' });
+        return;
+      }
 
       clearRoomTimers(room);
       const fromLobby = !room.game;
@@ -552,6 +587,7 @@ io.on('connection', (socket) => {
 
       room.roundCount++;
       room.lossRecorded = false;
+      room.gameOverUnlockAt = 0;
       room.turnRecap = null;
       room.game = createGame(
         room.players,
@@ -589,9 +625,14 @@ io.on('connection', (socket) => {
     socket.on('back_to_lobby', () => {
       const { room, player } = findRoomAndPlayerBySocket(socket.id);
       if (!room || !player || room.hostId !== player.id) return;
+      if (room.game && room.game.status === 'finished' && room.gameOverUnlockAt && Date.now() < room.gameOverUnlockAt) {
+        socket.emit('error_toast', 'Attends 3s qu’un joueur puisse sauver le perdant avec « Au trou ! ».');
+        return;
+      }
       clearRoomTimers(room);
       room.turnRecap = null;
       room.lastLoserId = null;
+      room.gameOverUnlockAt = 0;
       room.game = null;
       emitRoomState(room);
     });
@@ -634,7 +675,7 @@ io.on('connection', (socket) => {
       const { room, player } = findRoomAndPlayerBySocket(socket.id);
       if (!room || !player || !room.game) return;
 
-      const res = resolvePilePick(room.game, player.id, payload.chosenCardId);
+      const res = resolvePilePick(room.game, player.id, payload.chosenCardId, payload.targetId);
       if (!res.ok) {
         if (typeof ack === 'function') ack(res);
         return;
@@ -668,12 +709,20 @@ io.on('connection', (socket) => {
       const { room, player } = findRoomAndPlayerBySocket(socket.id);
       if (!room || !player || !room.game) return;
 
-      // if cancelling a dropped soap, revert any recorded loss
-      room.lossRecorded = false;
+      const wasRecorded = room.lossRecorded;
+      const prevLoserId = room.game.loserId;
       const res = playAuTrouReaction(room.game, player.id);
       if (!res.ok) {
         if (typeof ack === 'function') ack(res);
         return;
+      }
+
+      // if cancelling a dropped soap, revert any recorded loss
+      room.lossRecorded = false;
+      room.gameOverUnlockAt = 0;
+      if (wasRecorded && prevLoserId) {
+        const prevLoser = room.players.find((p) => p.id === prevLoserId);
+        if (prevLoser) prevLoser.losses = Math.max(0, prevLoser.losses - 1);
       }
 
       openTurnRecapIfNeeded(room, []);
