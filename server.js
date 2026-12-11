@@ -9,6 +9,7 @@ const {
   submitButtVote,
   finalizeButtVote,
   startAfterButtVote,
+  kickPlayerFromGame,
   playCard,
   resolveRobin,
   resolvePilePick,
@@ -95,18 +96,10 @@ function emitRoomState(room) {
 
     let turnRecapView = null;
     if (room.turnRecap) {
-      const connectedHumans = room.players.filter((pl) => !pl.isBot && pl.connected);
-      const waitingNames = connectedHumans
-        .filter((pl) => !room.turnRecap.ackedIds.has(pl.id))
-        .map((pl) => pl.name);
-
       turnRecapView = {
         seq: room.turnRecap.seq,
-        remainingMs: Math.max(0, room.turnRecap.unlockAt - Date.now()),
         event: room.turnRecap.event,
         myPrivate: room.turnRecap.privateByPlayer[p.id] || null,
-        acked: room.turnRecap.ackedIds.has(p.id),
-        waitingNames,
       };
     }
 
@@ -134,34 +127,13 @@ function dispatchNotices(room, notices = []) {
   }
 }
 
-function someoneHumanHasAuTrou(room) {
-  if (!room.game || !room.game.undoSnapshot) return false;
-  return room.players.some((rp) => {
-    if (rp.isBot || !rp.connected) return false;
-    const gp = room.game.players.find((x) => x.id === rp.id);
-    return gp && gp.hand.some((c) => c.type === 'solitary');
-  });
-}
-
 function openTurnRecapIfNeeded(room, notices = []) {
   if (!room.game || room.game.pending || room.game.chainedCardId || !room.game.lastEvent) {
     room.turnRecap = null;
     return;
   }
 
-  // if game finished, only pause on recap if a connected human holds "Au trou" to potentially save the loser!
-  if (room.game.status === 'finished' && !someoneHumanHasAuTrou(room)) {
-    room.turnRecap = null;
-    recordLossIfFinished(room);
-    return;
-  }
-
-  const connectedHumans = room.players.filter((p) => !p.isBot && p.connected);
-  if (connectedHumans.length === 0) {
-    room.turnRecap = null;
-    recordLossIfFinished(room);
-    return;
-  }
+  recordLossIfFinished(room);
 
   const privateByPlayer = {};
   for (const n of notices) {
@@ -174,25 +146,9 @@ function openTurnRecapIfNeeded(room, notices = []) {
 
   room.turnRecap = {
     seq: room.game.lastEvent.seq,
-    startedAt: Date.now(),
-    unlockAt: Date.now() + 1000,
     event: room.game.lastEvent,
-    ackedIds: new Set(),
     privateByPlayer,
   };
-}
-
-function checkTurnRecapComplete(room) {
-  if (!room.turnRecap) return false;
-  const connectedHumans = room.players.filter((p) => !p.isBot && p.connected);
-  const allDone = connectedHumans.every((p) => room.turnRecap.ackedIds.has(p.id));
-  if (!allDone) return false;
-
-  room.turnRecap = null;
-  recordLossIfFinished(room);
-  emitRoomState(room);
-  scheduleBotIfNeeded(room, true);
-  return true;
 }
 
 function getBotDelays(speed) {
@@ -262,23 +218,22 @@ function checkButtVoteProgress(room, forceFinalize = false) {
   return true;
 }
 
-function scheduleBotIfNeeded(room, afterRecap = false) {
+function scheduleBotIfNeeded(room) {
   if (room.botTimer) {
     clearTimeout(room.botTimer);
     room.botTimer = null;
   }
-  if (!room.game || room.game.status !== 'playing' || room.turnRecap) return;
+  if (!room.game || room.game.status !== 'playing') return;
 
   const move = computeBotMove(room.game);
   if (!move) return;
 
   const delays = getBotDelays(room.settings.botSpeed);
-  let delay = move.action === 'play' ? delays.turn : delays.step;
-  if (afterRecap && move.action === 'play') delay = 850;
+  const delay = move.action === 'play' ? delays.turn : delays.step;
 
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
-    if (!room.game || room.game.status !== 'playing' || room.turnRecap) return;
+    if (!room.game || room.game.status !== 'playing') return;
 
     const freshMove = computeBotMove(room.game);
     if (!freshMove) return;
@@ -464,7 +419,7 @@ io.on('connection', (socket) => {
         }
           if (room.game.status === 'voting') {
             if (!checkButtVoteProgress(room)) emitRoomState(room);
-          } else if (!checkTurnRecapComplete(room)) {
+          } else {
             emitRoomState(room);
             scheduleBotIfNeeded(room);
           }
@@ -539,11 +494,46 @@ io.on('connection', (socket) => {
         gp.isBot = true;
         gp.name = target.name;
       }
-      if (!checkTurnRecapComplete(room)) {
-        emitRoomState(room);
-        scheduleBotIfNeeded(room);
+      emitRoomState(room);
+      scheduleBotIfNeeded(room);
+    }
+  });
+
+  socket.on('kick_afk', (data = {}, ack) => {
+    const { room, player } = findRoomAndPlayerBySocket(socket.id);
+    if (!room || !player || room.hostId !== player.id) return;
+    const target = room.players.find((p) => p.id === data.targetId);
+    if (!target || target.id === player.id) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Cible invalide.' });
+      return;
+    }
+
+    if (target.socketId) {
+      const sock = io.sockets.sockets.get(target.socketId);
+      if (sock) {
+        sock.emit('kicked');
+        sock.leave(room.code);
       }
     }
+    room.players = room.players.filter((p) => p.id !== target.id);
+
+    if (room.game) {
+      const res = kickPlayerFromGame(room.game, target.id);
+      if (res.ok) {
+        openTurnRecapIfNeeded(room, []);
+        if (room.game.status === 'voting') {
+          if (!checkButtVoteProgress(room)) emitRoomState(room);
+        } else {
+          emitRoomState(room);
+          scheduleBotIfNeeded(room);
+        }
+      } else {
+        emitRoomState(room);
+      }
+    } else {
+      emitRoomState(room);
+    }
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
     socket.on('start_game', (data = {}, ack) => {
@@ -609,10 +599,6 @@ io.on('connection', (socket) => {
     socket.on('play_card', (payload = {}, ack) => {
       const { room, player } = findRoomAndPlayerBySocket(socket.id);
       if (!room || !player || !room.game) return;
-      if (room.turnRecap) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Clique sur OK sur le résumé du tour avant de jouer.' });
-        return;
-      }
 
       const res = playCard(room.game, player.id, payload);
       if (!res.ok) {
@@ -696,33 +682,15 @@ io.on('connection', (socket) => {
       if (typeof ack === 'function') ack({ ok: true });
     });
 
-    socket.on('ack_turn_recap', (_data, ack) => {
-      const { room, player } = findRoomAndPlayerBySocket(socket.id);
-      if (!room || !player || !room.turnRecap) return;
-
-      if (Date.now() < room.turnRecap.unlockAt - 250) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Attends la fin du compte à rebours.' });
-        return;
-      }
-
-      room.turnRecap.ackedIds.add(player.id);
-        if (room.game && room.game.status === 'voting') {
-          if (!checkButtVoteProgress(room)) emitRoomState(room);
-        } else if (!checkTurnRecapComplete(room)) {
-          emitRoomState(room);
-        }
-        if (typeof ack === 'function') ack({ ok: true });
-      });
-
     socket.on('send_taunt', (data = {}) => {
       const { room, player } = findRoomAndPlayerBySocket(socket.id);
       if (!room || !player) return;
 
       const now = Date.now();
-      if (player.lastTauntAt && now - player.lastTauntAt < 1200) return;
+      if (player.lastTauntAt && now - player.lastTauntAt < 1000) return;
       player.lastTauntAt = now;
 
-      const text = String(data.text || '').trim().slice(0, 48);
+      const text = String(data.text || '').trim().slice(0, 64);
       if (!text) return;
 
       io.to(room.code).emit('taunt', {
@@ -745,12 +713,12 @@ io.on('connection', (socket) => {
         if (nextHost) room.hostId = nextHost.id;
       }
 
-        if (room.game && room.game.status === 'voting') {
-          if (!checkButtVoteProgress(room)) emitRoomState(room);
-        } else if (!checkTurnRecapComplete(room)) {
-          emitRoomState(room);
-        }
-      });
+      if (room.game && room.game.status === 'voting') {
+        if (!checkButtVoteProgress(room)) emitRoomState(room);
+      } else {
+        emitRoomState(room);
+      }
+    });
   });
 
   setInterval(() => {

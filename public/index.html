@@ -194,12 +194,14 @@
         <div class="my-dock-bar">
           <div id="my-status-bar" class="my-status-bar"></div>
           <div class="taunt-strip">
-            <button class="taunt-btn" data-taunt="Zéro savon chez moi !">« Zéro savon ! »</button>
-            <button class="taunt-btn" data-taunt="Tu transpires du front là…">« Tu transpires… »</button>
-            <button class="taunt-btn" data-taunt="Appelez un Avocat !">« Un Avocat ! »</button>
-            <button class="taunt-btn" data-taunt="Petit cadeau maison !">« Cadeau ! »</button>
-            <button class="taunt-btn" data-taunt="Pitié pas sur moi !">« Pas moi ! »</button>
-            <button class="taunt-btn" data-taunt="Attention ça glisse !">« Ça glisse ! »</button>
+            <select id="taunt-target" class="taunt-target-select" title="Cible du message"></select>
+            <button class="taunt-btn" data-taunt="Sauvez-moi !">Sauvez-moi !</button>
+            <button class="taunt-btn" data-taunt="Donnez-moi des savonnettes !">Donnez-moi des savonnettes !</button>
+            <button class="taunt-btn taunt-hot" data-taunt-tpl="{target} ntm !">NTM !</button>
+            <button class="taunt-btn" data-taunt-tpl="T'es cuit {target} !">T'es cuit !</button>
+            <button class="taunt-btn" data-taunt="Zéro savon ici !">Zéro savon !</button>
+            <button class="taunt-btn" data-taunt="Appelez un Avocat !">Un Avocat !</button>
+            <button class="taunt-btn" data-taunt="Bien joué !">Bien joué !</button>
           </div>
         </div>
 
@@ -292,6 +294,7 @@
       </div>
 
       <div class="modal-actions gameover-actions">
+        <button id="btn-gameover-autrou" class="btn btn-crimson hidden">JOUER « AU TROU ! » (SAUVER LE PERDANT)</button>
         <button id="btn-rematch" class="btn btn-crimson hidden">NOUVELLE MANCHE (LE PERDANT COMMENCE)</button>
         <button id="btn-rematch-vote" class="btn btn-mustard hidden">REVOTER LES FESSES</button>
         <button id="btn-back-lobby" class="btn btn-paper hidden">RETOUR AU SALON</button>

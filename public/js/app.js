@@ -59,6 +59,7 @@ const state = {
   freshCardIds: new Set(),
   calloutTimer: null,
   recapSeqShown: null,
+  dismissedRecapSeq: null,
   recapOpenTimer: null,
   recapTickTimer: null,
   recapUnlockAt: 0,
@@ -93,6 +94,7 @@ function closeAllGameModals() {
   clearRecapTimers();
   clearVoteTimers();
   state.recapSeqShown = null;
+  state.dismissedRecapSeq = null;
   state.voteResolvedRound = null;
   state.gameoverHidden = false;
   $('modal-gameover').classList.add('hidden');
@@ -678,6 +680,11 @@ function renderSeatPod(p, room, game) {
               ? `<button class="btn btn-paper btn-sm js-bot-takeover" data-id="${esc(p.id)}" style="padding:1px 5px;font-size:0.62rem;">BOT</button>`
               : ''
           }
+          ${
+            isHost && p.id !== room.meId && game.status !== 'finished'
+              ? `<button class="btn-seat-kick js-kick-afk" data-id="${esc(p.id)}" title="Exclure cet AFK et remettre ses cartes dans la pioche">Kick</button>`
+              : ''
+          }
         </div>
       </div>
     </div>
@@ -838,7 +845,23 @@ function renderActionPanel(room, game) {
   const isMyTurn = game.turnPlayerId === room.meId;
   if (!isMyTurn) {
     const current = game.players.find((p) => p.id === game.turnPlayerId);
-    panel.innerHTML = `<div class="prompt-text">Au tour de <strong>${current ? esc(current.name) : '…'}</strong></div>`;
+    panel.innerHTML = `
+      <div class="prompt-text">Au tour de <strong>${current ? esc(current.name) : '…'}</strong></div>
+      ${
+        game.canReactAuTrou
+          ? `<button id="btn-bar-autrou" class="btn btn-crimson btn-sm">JOUER « AU TROU ! »</button>`
+          : ''
+      }
+    `;
+    const barAuTrou = $('btn-bar-autrou');
+    if (barAuTrou) {
+      barAuTrou.onclick = () => {
+        sfx.zap();
+        socket.emit('react_au_trou', {}, (res) => {
+          if (res && !res.ok) showToast(res.error);
+        });
+      };
+    }
     return;
   }
 
@@ -1241,12 +1264,11 @@ function clearRecapTimers() {
   state.recapTickTimer = null;
 }
 
-function updateRecapButtonState(recap) {
+function updateRecapButtonState() {
   const okBtn = $('btn-recap-ok');
   const waitEl = $('recap-waiting-text');
   const bar = $('recap-lock-bar');
   const auTrouBtn = $('btn-react-autrou');
-  if (!recap) return;
 
   const canAuTrou = !!(state.room && state.room.game && state.room.game.canReactAuTrou);
   auTrouBtn.classList.toggle('hidden', !canAuTrou);
@@ -1255,24 +1277,14 @@ function updateRecapButtonState(recap) {
   const pct = Math.max(0, Math.min(100, (remainingMs / 1000) * 100));
   bar.style.transform = `scaleX(${pct / 100})`;
 
-  if (recap.acked) {
-    okBtn.disabled = true;
-    okBtn.textContent = 'OK VALIDÉ';
-    waitEl.textContent =
-      recap.waitingNames && recap.waitingNames.length > 0
-        ? `En attente de : ${recap.waitingNames.join(', ')}…`
-        : 'Reprise…';
-    return;
-  }
-
   if (remainingMs > 0) {
     okBtn.disabled = true;
     okBtn.textContent = `OK (${Math.ceil(remainingMs / 1000)}s)`;
-    waitEl.textContent = 'Résumé du tour (verrouillé 1 seconde)…';
+    waitEl.textContent = 'Résumé du tour (1s)…';
   } else {
     okBtn.disabled = false;
     okBtn.textContent = 'OK';
-    waitEl.textContent = 'Clique sur OK pour continuer';
+    waitEl.textContent = 'Clique sur OK pour fermer';
   }
 }
 
@@ -1280,9 +1292,9 @@ function renderTurnRecapModal(room) {
   const modal = $('modal-turn-recap');
   const recap = room.turnRecap;
 
-  if (!recap || !room.game) {
+  if (!recap || !room.game || state.dismissedRecapSeq === recap.seq) {
     clearRecapTimers();
-    state.recapSeqShown = null;
+    if (!recap) state.recapSeqShown = null;
     modal.classList.add('hidden');
     return;
   }
@@ -1290,11 +1302,11 @@ function renderTurnRecapModal(room) {
   if (state.recapSeqShown !== recap.seq) {
     clearRecapTimers();
     state.recapSeqShown = recap.seq;
-    // let flying card animations play on the table briefly before opening the 1s recap
-    const openDelay = recap.remainingMs > 500 ? 650 : 0;
-    const lockDuration = openDelay > 0 ? 1000 : Math.min(1000, recap.remainingMs);
+    // let flying card animations play briefly before opening the 1s recap
+    const openDelay = 650;
 
     const openPopup = () => {
+      if (!state.room || !state.room.turnRecap || state.dismissedRecapSeq === recap.seq) return;
       const ev = recap.event || {};
       $('recap-tag').textContent = 'RAPPORT DU MATON — FIN DU TOUR';
       $('recap-headline').textContent = ev.headline || 'Tour terminé !';
@@ -1319,33 +1331,33 @@ function renderTurnRecapModal(room) {
         extraBox.classList.add('hidden');
       }
 
-      state.recapUnlockAt = Date.now() + lockDuration;
+      state.recapUnlockAt = Date.now() + 1000;
       modal.classList.remove('hidden');
-      updateRecapButtonState(state.room?.turnRecap || recap);
+      updateRecapButtonState();
 
       state.recapTickTimer = setInterval(() => {
-        if (!state.room || !state.room.turnRecap) {
+        if (!state.room || !state.room.turnRecap || state.dismissedRecapSeq === recap.seq) {
           clearRecapTimers();
           return;
         }
-        updateRecapButtonState(state.room.turnRecap);
-        if (Date.now() >= state.recapUnlockAt && !state.room.turnRecap.acked) {
+        updateRecapButtonState();
+        if (Date.now() >= state.recapUnlockAt) {
           clearInterval(state.recapTickTimer);
           state.recapTickTimer = null;
         }
       }, 100);
     };
 
-    if (openDelay > 0) state.recapOpenTimer = setTimeout(openPopup, openDelay);
-    else openPopup();
+    state.recapOpenTimer = setTimeout(openPopup, openDelay);
   } else {
-    updateRecapButtonState(recap);
+    updateRecapButtonState();
   }
 }
 
 function renderGameOverModal(room, game) {
   const modal = $('modal-gameover');
-  if (game.status !== 'finished' || room.turnRecap || state.gameoverHidden) {
+  const recapOpen = !!(room.turnRecap && state.dismissedRecapSeq !== room.turnRecap.seq);
+  if (game.status !== 'finished' || recapOpen || state.gameoverHidden) {
     modal.classList.add('hidden');
     return;
   }
@@ -1389,9 +1401,23 @@ function renderGameOverModal(room, game) {
     })
     .join('');
 
+  $('btn-gameover-autrou').classList.toggle('hidden', !game.canReactAuTrou);
   $('btn-rematch').classList.toggle('hidden', !isHost);
   $('btn-rematch-vote').classList.toggle('hidden', !isHost);
   $('btn-back-lobby').classList.toggle('hidden', !isHost);
+}
+
+function syncTauntTargets(room, game) {
+  const sel = $('taunt-target');
+  const prev = sel.value;
+  const opps = game.players.filter((p) => p.id !== room.meId);
+  const opts = ['<option value="ALL">Tout le bloc</option>'].concat(
+    opps.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`)
+  );
+  sel.innerHTML = opts.join('');
+  if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+    sel.value = prev;
+  }
 }
 
 function renderGame(newestArrivedCardId = null) {
@@ -1419,6 +1445,7 @@ function renderGame(newestArrivedCardId = null) {
   renderPilesAndLogs(game);
   renderActionPanel(room, game);
   renderMyZone(room, game, newestArrivedCardId);
+  syncTauntTargets(room, game);
   renderButtVoteModal(room, game);
   renderPickerModal(room, game);
   renderTurnRecapModal(room);
@@ -1477,8 +1504,9 @@ socket.on('private_notice', ({ text }) => {
   if (!state.room?.turnRecap) showToast(text);
 });
 
-socket.on('taunt', ({ playerId, text }) => {
+socket.on('taunt', ({ playerId, playerName, text }) => {
   sfx.pop();
+  showToast(`${playerName} : « ${text} »`);
   const box = document.querySelector(`[data-player-box="${CSS.escape(playerId)}"]`);
   if (!box) return;
   const existing = box.querySelector('.taunt-bubble');
@@ -1628,6 +1656,13 @@ function bindEvents() {
   document.querySelector('.uno-arena').addEventListener('click', (e) => {
     const botBtn = e.target.closest('.js-bot-takeover');
     if (botBtn) socket.emit('remove_player', { targetId: botBtn.dataset.id });
+
+    const kickAfkBtn = e.target.closest('.js-kick-afk');
+    if (kickAfkBtn) {
+      socket.emit('kick_afk', { targetId: kickAfkBtn.dataset.id }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+    }
   });
 
   $('btn-start-game').onclick = () => {
@@ -1677,7 +1712,7 @@ function bindEvents() {
     const cardEl = e.target.closest('.game-card');
     if (!cardEl || !state.room?.game) return;
     const game = state.room.game;
-    if (game.status !== 'playing' || game.pending || game.turnPlayerId !== state.room.meId || state.room.turnRecap) return;
+    if (game.status !== 'playing' || game.pending || game.turnPlayerId !== state.room.meId) return;
 
     const card = game.myHand.find((c) => c.id === cardEl.dataset.cardId);
     if (!card) return;
@@ -1749,20 +1784,31 @@ function bindEvents() {
   $('btn-recap-ok').onclick = () => {
     if (Date.now() < state.recapUnlockAt) return;
     sfx.pop();
-    socket.emit('ack_turn_recap', {}, (res) => {
-      if (res && !res.ok) showToast(res.error);
-    });
+    if (state.room?.turnRecap) state.dismissedRecapSeq = state.room.turnRecap.seq;
+    clearRecapTimers();
+    $('modal-turn-recap').classList.add('hidden');
+    if (state.room?.game) renderGameOverModal(state.room, state.room.game);
   };
 
-  $('btn-react-autrou').onclick = () => {
+  const triggerAuTrou = () => {
     sfx.zap();
     socket.emit('react_au_trou', {}, (res) => {
       if (res && !res.ok) showToast(res.error);
     });
   };
+  $('btn-react-autrou').onclick = triggerAuTrou;
+  $('btn-gameover-autrou').onclick = triggerAuTrou;
 
   document.querySelectorAll('.taunt-btn').forEach((btn) => {
-    btn.onclick = () => socket.emit('send_taunt', { text: btn.dataset.taunt });
+    btn.onclick = () => {
+      let msg = btn.dataset.taunt || '';
+      if (!msg && btn.dataset.tauntTpl) {
+        const targetVal = $('taunt-target').value;
+        const targetLabel = targetVal === 'ALL' ? 'tout le bloc' : targetVal;
+        msg = btn.dataset.tauntTpl.replace('{target}', targetLabel);
+      }
+      if (msg) socket.emit('send_taunt', { text: msg });
+    };
   });
 
   const openRules = () => $('modal-rules').classList.remove('hidden');

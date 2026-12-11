@@ -826,21 +826,132 @@ html, body {
 .badge-offline { background: #52525b; color: #fff; }
 .badge-loss { background: #fbcfe8; color: var(--ink); }
 
+.btn-seat-kick {
+  background: var(--crimson);
+  color: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: 'Anton', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.btn-seat-kick:hover {
+  background: #e11d48;
+}
+
 .taunt-bubble {
   position: absolute;
-  top: -32px;
+  top: -38px;
   left: 50%;
   transform: translateX(-50%);
-  background: #fff;
+  background: #fffdf8;
   color: var(--ink);
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 800;
-  font-size: 0.76rem;
-  padding: 4px 10px;
-  border-radius: 8px;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+  padding: 5px 12px;
+  border-radius: 10px;
   border: 2.5px solid var(--ink);
   white-space: nowrap;
-  z-index: 30;
-  box-shadow: 3px 3px 0 var(--ink);
+  z-index: 65;
+  box-shadow: 4px 4px 0 var(--ink);
+  pointer-events: none;
+  animation: clashBubblePop 0.24s cubic-bezier(0.2, 1.35, 0.4, 1) forwards;
+}
+
+.taunt-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%) rotate(45deg);
+  width: 11px;
+  height: 11px;
+  background: #fffdf8;
+  border-right: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+}
+
+/* top-row opponents: float bubble below their nameplate so it never clips at top */
+.seats-top .taunt-bubble {
+  top: calc(100% + 9px);
+}
+.seats-top .taunt-bubble::after {
+  bottom: auto;
+  top: -7px;
+  border-right: none;
+  border-bottom: none;
+  border-left: 2.5px solid var(--ink);
+  border-top: 2.5px solid var(--ink);
+}
+
+/* left-side opponents: float bubble right next to their name */
+.seats-left .taunt-bubble {
+  top: 50%;
+  left: calc(100% + 10px);
+  transform: translateY(-50%);
+  animation: clashBubblePopCenterY 0.24s cubic-bezier(0.2, 1.35, 0.4, 1) forwards;
+}
+.seats-left .taunt-bubble::after {
+  left: -7px;
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+  border-right: none;
+  border-top: none;
+  border-left: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+}
+
+/* right-side opponents: float bubble left next to their name */
+.seats-right .taunt-bubble {
+  top: 50%;
+  left: auto;
+  right: calc(100% + 10px);
+  transform: translateY(-50%);
+  animation: clashBubblePopCenterY 0.24s cubic-bezier(0.2, 1.35, 0.4, 1) forwards;
+}
+.seats-right .taunt-bubble::after {
+  left: auto;
+  right: -7px;
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+  border-left: none;
+  border-bottom: none;
+  border-right: 2.5px solid var(--ink);
+  border-top: 2.5px solid var(--ink);
+}
+
+/* self status bar at bottom: float bubble right above your name */
+.my-status-bar .taunt-bubble {
+  top: auto;
+  bottom: calc(100% + 9px);
+  left: 8px;
+  transform: none;
+  animation: clashBubblePopSide 0.24s cubic-bezier(0.2, 1.35, 0.4, 1) forwards;
+}
+.my-status-bar .taunt-bubble::after {
+  left: 18px;
+  transform: rotate(45deg);
+}
+
+@keyframes clashBubblePop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.5); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+@keyframes clashBubblePopCenterY {
+  0% { opacity: 0; transform: translateY(-50%) scale(0.55); }
+  100% { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+@keyframes clashBubblePopSide {
+  0% { opacity: 0; transform: scale(0.55); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 /* CENTRAL TABLE MAT & REAL TILED SHOWER BOX ("LA FOSSE") */
@@ -1439,6 +1550,8 @@ html, body {
 }
 
 .my-dock-bar {
+  position: relative;
+  z-index: 25;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1469,20 +1582,39 @@ html, body {
 
 .taunt-strip {
   display: flex;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
   flex-wrap: wrap;
+}
+
+.taunt-target-select {
+  background: var(--mustard);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  max-width: 118px;
 }
 
 .taunt-btn {
   background: #2c2622;
-  color: var(--text-dim);
+  color: var(--paper);
   border: 1.5px solid var(--ink);
   border-radius: 4px;
   padding: 2px 8px;
   font-family: inherit;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
+}
+
+.taunt-btn.taunt-hot {
+  background: #6b1d2f;
+  color: #ffe4ec;
 }
 
 .taunt-btn:hover {
@@ -1492,6 +1624,7 @@ html, body {
 
 .hand-carousel-wrap {
   position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 6px;

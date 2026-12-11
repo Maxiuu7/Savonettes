@@ -7,6 +7,7 @@ const {
   submitButtVote,
   finalizeButtVote,
   startAfterButtVote,
+  kickPlayerFromGame,
   playCard,
   resolveRobin,
   resolvePilePick,
@@ -195,6 +196,17 @@ function runEngineTests() {
   assert.strictEqual(gSwiss.players[0].hand.length, 1, 'Actor playing Surin Suisse must also draw 1 card');
   assert.strictEqual(gSwiss.players[1].hand.length, 0, 'Already-safe player must remain untouched by Surin Suisse');
 
+  // test kickPlayerFromGame (AFK kick returns all cards to deck and advances turn cleanly)
+  const gKick = createGame(makePlayers(3), {}, 'p1');
+  const prevDeckLen = gKick.deck.length;
+  const p2HandLen = gKick.players[1].hand.length;
+  gKick.turnIndex = 1; // currently p2's turn
+  const kickRes = kickPlayerFromGame(gKick, 'p2');
+  assert.strictEqual(kickRes.ok, true);
+  assert.strictEqual(gKick.players.length, 2);
+  assert.strictEqual(gKick.deck.length, prevDeckLen + p2HandLen, 'Kicked AFK cards must return to draw pile');
+  assert.strictEqual(gKick.players[gKick.turnIndex].id, 'p3', 'Turn must move cleanly to p3 after kicking p2');
+
   // test Juge, Remontée d'égouts, Au trou !, Chaise électrique, Robin des Doigts
   const gCancel = createGame(makePlayers(3), {}, 'p1');
   gCancel.players[0].hand = [{ id: 'fatal_soap', type: 'soap', name: 'Savonnette', category: 'soap' }];
@@ -249,7 +261,7 @@ async function runHttpSmokeTest() {
 
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
-  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft', 'select-named-type']);
+  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft', 'select-named-type', 'btn-bar-autrou']);
   const jsIds = [...appJs.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
   const missing = jsIds.filter((id) => !htmlIds.has(id) && !dynamicIds.has(id));
   assert.deepStrictEqual(missing, [], `Missing HTML IDs: ${missing.join(', ')}`);

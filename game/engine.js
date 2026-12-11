@@ -117,6 +117,84 @@ function finishTurn(game) {
   game.turnNumber++;
 }
 
+function kickPlayerFromGame(game, targetId) {
+  const idx = game.players.findIndex((p) => p.id === targetId);
+  if (idx === -1) return { ok: false, error: 'Joueur introuvable dans la partie.' };
+
+  const [removed] = game.players.splice(idx, 1);
+  const returnedCount = removed.hand.length;
+  if (returnedCount > 0) {
+    game.deck.push(...removed.hand);
+    game.deck = shuffle(game.deck);
+    removed.hand = [];
+  }
+
+  // undo snapshot would otherwise bring the kicked player back on "Au trou !"
+  game.undoSnapshot = null;
+
+  if (game.status === 'voting' && game.buttVote) {
+    delete game.buttVote.votes[targetId];
+    for (const [voterId, candId] of Object.entries(game.buttVote.votes)) {
+      if (candId === targetId) delete game.buttVote.votes[voterId];
+    }
+  }
+
+  if (game.status === 'playing') {
+    if (game.pending) {
+      if (game.pending.type === 'electric_chair') {
+        game.pending.holderIds = game.pending.holderIds.filter((id) => id !== targetId);
+        delete game.pending.soapIdsByHolder[targetId];
+        delete game.pending.choices[targetId];
+        for (const [hId, cid] of Object.entries(game.pending.choices)) {
+          if (cid === targetId) delete game.pending.choices[hId];
+        }
+        if (game.pending.holderIds.length === 0) {
+          game.pending = null;
+        }
+      } else if (game.pending.actorId === targetId || game.pending.targetId === targetId) {
+        game.pending = null;
+        game.chainedCardId = null;
+      }
+    }
+
+    if (game.players.length > 0) {
+      if (idx < game.turnIndex) {
+        game.turnIndex--;
+      } else if (idx === game.turnIndex) {
+        game.turnIndex = game.turnIndex % game.players.length;
+        const cur = game.players[game.turnIndex];
+        if (cur && (cur.hand.length === 0 || cur.skipped)) {
+          const prevIdx = (game.turnIndex - game.direction + game.players.length) % game.players.length;
+          game.turnIndex = findNextActiveIndex(game, prevIdx, true);
+        }
+      } else if (game.turnIndex >= game.players.length) {
+        game.turnIndex = 0;
+      }
+    }
+
+    checkEndCondition(game);
+  }
+
+  pushLog(
+    game,
+    `🚪 ${removed.name} a été exclu pour AFK : ses ${returnedCount} carte(s) retournent dans la pioche !`,
+    'warn'
+  );
+  recordEvent(game, {
+    type: 'kick_afk',
+    tone: 'warn',
+    callout: 'AFK EXCLU',
+    actorId: removed.id,
+    actorName: removed.name,
+    actorAvatar: removed.avatar,
+    headline: `${removed.name} a été exclu pour AFK !`,
+    subtext: `Ses ${returnedCount} carte(s) ont été remises dans la pioche.`,
+    transfers: [],
+  });
+
+  return { ok: true, removed, returnedCount };
+}
+
 function createGame(roomPlayers, settings = {}, previousLoserId = null) {
   const rawDeck = buildDeck({
     includeDeathRow: settings.includeDeathRow !== false,
@@ -2300,6 +2378,7 @@ module.exports = {
   submitButtVote,
   finalizeButtVote,
   startAfterButtVote,
+  kickPlayerFromGame,
   canPlayCard,
   playCard,
   resolveRobin,
