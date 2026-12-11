@@ -71,7 +71,21 @@ const MUGSHOT_PORTRAITS = {
   '🐀': { bg: '#335c85', skin: '#9499a1', hair: '#71717a', acc: 'rat', label: 'La Balance' },
 };
 
+export const AVATAR_PHOTOS = {
+  p1: '/img/avatars/p1.jpg',
+  p2: '/img/avatars/p2.jpg',
+  p3: '/img/avatars/p3.jpg',
+  p4: '/img/avatars/p4.jpg',
+  p5: '/img/avatars/p5.jpg',
+  p6: '/img/avatars/p6.png',
+  p7: '/img/avatars/p7.png',
+  p8: '/img/avatars/p8.jpg',
+};
+
 export function getAvatarSvg(key) {
+  if (AVATAR_PHOTOS[key]) {
+    return `<img class="avatar-photo" src="${AVATAR_PHOTOS[key]}" alt="" loading="eager" draggable="false" />`;
+  }
   const m = MUGSHOT_PORTRAITS[key] || MUGSHOT_PORTRAITS['🧼'];
 
   if (m.acc === 'wolf') {
@@ -125,5 +139,6 @@ export function getAvatarSvg(key) {
 }
 
 export function getAvatarLabel(key) {
+  if (AVATAR_PHOTOS[key]) return `Détenu #${key.slice(1)}`;
   return MUGSHOT_PORTRAITS[key]?.label || 'Détenu';
 }

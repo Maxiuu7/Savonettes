@@ -3,7 +3,7 @@ import { sfx } from './sound.js';
 
 const socket = window.io();
 
-const AVATARS = ['🧼', '🪒', '⛓️', '🦆', '🪠', '🚬', '👨‍⚖️', '🚨', '🧽', '🐀'];
+const AVATARS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
 
 const STATIC_CATALOG = [
   { type: 'soap', name: 'Savonnette (×7 base / +4 ext.)', category: 'soap', soapStamp: 'RAMASSE-MOI', effectText: 'Jouable uniquement en dernier recours. Si tu es forcé de la poser, tu perds immédiatement !', quote: '« Houston, on a glissé. »' },
@@ -45,7 +45,7 @@ const SPEED_LABELS = { slow: 'Lent', normal: 'Normal', fast: 'Rapide' };
 const state = {
   token: localStorage.getItem('savon_token') || '',
   name: localStorage.getItem('savon_name') || '',
-  avatar: localStorage.getItem('savon_avatar') || '🧼',
+  avatar: AVATARS.includes(localStorage.getItem('savon_avatar')) ? localStorage.getItem('savon_avatar') : 'p1',
   sortHand: localStorage.getItem('savon_sort') === '1',
   room: null,
   draft: null,
@@ -121,7 +121,7 @@ function initAvatarPicker() {
   const picker = $('avatar-picker');
   picker.innerHTML = AVATARS.map(
     (av) =>
-      `<button type="button" class="avatar-choice ${av === state.avatar ? 'selected' : ''}" data-avatar="${av}">${getAvatarSvg(av)}<span class="avatar-choice-name">${esc(getAvatarLabel(av))}</span></button>`
+      `<button type="button" class="avatar-choice ${av === state.avatar ? 'selected' : ''}" data-avatar="${av}">${getAvatarSvg(av)}</button>`
   ).join('');
 
   picker.addEventListener('click', (e) => {

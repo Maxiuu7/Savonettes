@@ -278,6 +278,11 @@ async function runHttpSmokeTest() {
     assert.strictEqual(r.status, 200, `Missing card art ${type}.jpg`);
   }
 
+  for (const avatarPath of ['/img/avatars/p1.jpg', '/img/avatars/p2.jpg', '/img/avatars/p3.jpg', '/img/avatars/p4.jpg', '/img/avatars/p5.jpg', '/img/avatars/p6.png', '/img/avatars/p7.png', '/img/avatars/p8.jpg']) {
+    const r = await fetch(`http://127.0.0.1:${port}${avatarPath}`, { method: 'HEAD' });
+    assert.strictEqual(r.status, 200, `Missing avatar photo ${avatarPath}`);
+  }
+
   await new Promise((resolve) => io.close(resolve));
   console.log('✅ HTTP, static assets, all 29 card illustrations & DOM bindings passed!');
 }

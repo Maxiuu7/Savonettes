@@ -40,12 +40,12 @@ app.get('*', (_req, res) => {
 const rooms = new Map();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const BOT_PRESETS = [
-  { name: 'Dédé le Surin', avatar: '🪒' },
-  { name: 'Gros Tony', avatar: '⛓️' },
-  { name: 'Maître Vautour', avatar: '👨‍⚖️' },
-  { name: 'Jojo Labulle', avatar: '🦆' },
-  { name: 'Boris du Bloc B', avatar: '🪠' },
-  { name: 'La Fouine', avatar: '🚬' },
+  { name: 'Dédé le Surin', avatar: 'p2' },
+  { name: 'Gros Tony', avatar: 'p3' },
+  { name: 'Maître Vautour', avatar: 'p4' },
+  { name: 'Jojo Labulle', avatar: 'p5' },
+  { name: 'Boris du Bloc B', avatar: 'p6' },
+  { name: 'La Fouine', avatar: 'p7' },
 ];
 
 function generateCode() {
@@ -65,8 +65,8 @@ function cleanName(raw) {
 }
 
 function cleanAvatar(raw) {
-  const allowed = ['🧼', '🪒', '⛓️', '🦆', '🪠', '🚬', '👨‍⚖️', '🚨', '🧽', '🐀'];
-  return allowed.includes(raw) ? raw : '🧼';
+  const allowed = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', '🧼', '🪒', '⛓️', '🦆', '🪠', '🚬', '👨‍⚖️', '🚨', '🧽', '🐀'];
+  return allowed.includes(raw) ? raw : 'p1';
 }
 
 function emitRoomState(room) {
