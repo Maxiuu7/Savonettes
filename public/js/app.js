@@ -49,6 +49,7 @@ const state = {
   sortHand: localStorage.getItem('savon_sort') === '1',
   room: null,
   draft: null,
+  hideHand: localStorage.getItem('savon_hide_hand') === '1',
   deckTrapped: false,
   lastTurnKey: null,
   lastGameStatus: null,
@@ -386,6 +387,7 @@ function buildDraftForCard(card, game, meId) {
     maxOwnCards: 0,
     onlySoaps: false,
     chosenCardIds: [],
+    pickingOwnCards: false,
     isDistribute: false,
     distributeTargets: {},
     needsNamedType: false,
@@ -464,7 +466,6 @@ function buildDraftForCard(card, game, meId) {
         draft.minOwnCards = 1;
         draft.maxOwnCards = 1;
         if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-        if (remaining.length === 1) draft.chosenCardIds = [remaining[0].id];
       } else draft.effectIgnored = true;
       break;
 
@@ -475,7 +476,6 @@ function buildDraftForCard(card, game, meId) {
         draft.minOwnCards = 1;
         draft.maxOwnCards = Math.min(2, remaining.length);
         if (otherActive.length === 1) draft.targetId = otherActive[0].id;
-        if (remaining.length === 1) draft.chosenCardIds = [remaining[0].id];
       } else draft.effectIgnored = true;
       break;
 
@@ -503,9 +503,6 @@ function buildDraftForCard(card, game, meId) {
     case 'not_a_soap': {
       const soaps = remaining.filter((c) => c.type === 'soap');
       if (soaps.length > 0) {
-        draft.minOwnCards = 1;
-        draft.maxOwnCards = 1;
-        draft.onlySoaps = true;
         draft.chosenCardIds = [soaps[0].id];
       } else draft.effectIgnored = true;
       break;
@@ -535,11 +532,17 @@ function getEffectiveMaxOwnCards(draft, game) {
   return draft.maxOwnCards;
 }
 
-function isDraftReady(draft, game) {
+function isStep1Ready(draft) {
   if (!draft) return false;
   if (draft.effectIgnored) return true;
   if (draft.needsTarget && !draft.targetId) return false;
   if (draft.needsNamedType && !draft.namedType) return false;
+  return true;
+}
+
+function isDraftReady(draft, game) {
+  if (!isStep1Ready(draft)) return false;
+  if (draft.effectIgnored) return true;
   const maxAllowed = getEffectiveMaxOwnCards(draft, game);
   if (draft.minOwnCards > 0) {
     if (draft.chosenCardIds.length < draft.minOwnCards || draft.chosenCardIds.length > maxAllowed) {
@@ -907,36 +910,6 @@ function renderActionPanel(room, game) {
     `;
   }
 
-  if (d.isDistribute && !d.effectIgnored) {
-    if (d.chosenCardIds.length === 0) {
-      controlsHtml += `<div class="target-label">Clique sur 1 à ${maxOwn} carte(s) de ta main, puis choisis à qui donner chacune.</div>`;
-    } else {
-      controlsHtml += `
-        <div class="distribute-list">
-          ${d.chosenCardIds
-            .map((cid) => {
-              const c = game.myHand.find((x) => x.id === cid);
-              const assignedId = d.distributeTargets[cid] || '';
-              return `
-                <div class="distribute-row">
-                  <span class="distribute-card-name">${esc(c ? c.name : 'Carte')} →</span>
-                  <div class="target-pills">
-                    ${d.validTargets
-                      .map(
-                        (t) =>
-                          `<button type="button" class="target-pill ${assignedId === t.id ? 'selected' : ''}" data-dist-card="${esc(cid)}" data-dist-target="${esc(t.id)}">${esc(t.name)}</button>`
-                      )
-                      .join('')}
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      `;
-    }
-  }
-
   if (d.needsNamedType && !d.effectIgnored) {
     const extOnly = new Set(['strip_search', 'robin_fingers', 'last_meal', 'solitary', 'electric_chair', 'swiss_shank', 'director']);
     const includeExp = game.settings?.includeDeathRow !== false;
@@ -960,7 +933,7 @@ function renderActionPanel(room, game) {
   if (d.effectIgnored) {
     hint += ` <span style="color:#961732;">(sans effet applicable — elle sera juste défaussée)</span>`;
   } else if (d.minOwnCards > 0) {
-    hint += ` — <span style="color:#961732;">cartes choisies dans ta main : ${d.chosenCardIds.length}/${maxOwn}</span>`;
+    hint += ` — <span style="color:#961732;">clique sur « Jouer » puis choisis ${maxOwn === 1 ? 'la carte' : `1 à ${maxOwn} carte(s)`}</span>`;
   }
 
   panel.innerHTML = `
@@ -969,7 +942,7 @@ function renderActionPanel(room, game) {
       ${controlsHtml}
     </div>
     <div class="target-pills">
-      <button id="btn-confirm-play" class="btn btn-crimson btn-sm" ${isDraftReady(d, game) ? '' : 'disabled'}>
+      <button id="btn-confirm-play" class="btn btn-crimson btn-sm" ${isStep1Ready(d) ? '' : 'disabled'}>
         ${d.card.type === 'soap' ? 'Lâcher la Savonnette…' : 'Jouer'}
       </button>
       ${
@@ -1008,7 +981,15 @@ function renderActionPanel(room, game) {
     };
   }
 
-  $('btn-confirm-play').onclick = () => sendPlayDraft();
+  $('btn-confirm-play').onclick = () => {
+    if (state.draft && state.draft.minOwnCards > 0 && !state.draft.effectIgnored) {
+      state.draft.pickingOwnCards = true;
+      sfx.pop();
+      renderGame();
+    } else {
+      sendPlayDraft();
+    }
+  };
   const cancelBtn = $('btn-cancel-draft');
   if (cancelBtn) {
     cancelBtn.onclick = () => {
@@ -1049,6 +1030,8 @@ function renderMyZone(room, game, newestArrivedCardId = null) {
   const trackEl = $('my-hand-track');
 
   $('btn-sort-hand').textContent = state.sortHand ? 'TRIÉ' : 'TRIER';
+  $('btn-hide-hand').textContent = state.hideHand ? 'AFFICHER' : 'MASQUER';
+  $('btn-hide-hand').classList.toggle('is-active', state.hideHand);
 
   if (!me) {
     statusEl.innerHTML = `<span class="my-mini-mugshot">${getAvatarSvg(state.avatar)}</span><span>${esc(state.name)} (spectateur)</span>`;
@@ -1101,6 +1084,10 @@ function renderMyZone(room, game, newestArrivedCardId = null) {
         const rot = offset * 2.4;
         const drop = Math.abs(offset) * Math.abs(offset) * 1.6;
         inlineStyle = `transform: translateY(${drop.toFixed(1)}px) rotate(${rot.toFixed(1)}deg);`;
+      }
+
+      if (state.hideHand) {
+        return `<div class="game-card card-masked" style="${inlineStyle}" title="Cartes masquées">${getCardBackSvg()}</div>`;
       }
 
       if (isMyTurn) classes.push('interactive');
@@ -1265,7 +1252,96 @@ function renderButtVoteModal(room, game) {
 function renderPickerModal(room, game) {
   const modal = $('modal-picker');
   const targetsRow = $('picker-targets-row');
+  const actionsRow = $('picker-actions-row');
   const p = game.pending;
+
+  if (state.draft && state.draft.pickingOwnCards && !p) {
+    const d = state.draft;
+    const remaining = game.myHand.filter((c) => c.id !== d.cardId && (!d.onlySoaps || c.type === 'soap'));
+    const maxOwn = getEffectiveMaxOwnCards(d, game);
+    const targetObj = d.targetId ? game.players.find((pl) => pl.id === d.targetId) : null;
+
+    targetsRow.classList.add('hidden');
+    targetsRow.innerHTML = '';
+
+    if (d.isDistribute) {
+      $('picker-title').textContent = `Protection rapprochée — choisis 1 à ${maxOwn} carte(s)`;
+      $('picker-subtitle').textContent = 'Clique sur tes cartes ci-dessous puis choisis à qui donner chacune.';
+      if (d.chosenCardIds.length > 0) {
+        targetsRow.classList.remove('hidden');
+        targetsRow.innerHTML = `
+          <div class="distribute-list">
+            ${d.chosenCardIds
+              .map((cid) => {
+                const c = remaining.find((x) => x.id === cid);
+                const assignedId = d.distributeTargets[cid] || '';
+                return `
+                  <div class="distribute-row">
+                    <span class="distribute-card-name">${esc(c ? c.name : 'Carte')} →</span>
+                    <div class="target-pills">
+                      ${d.validTargets
+                        .map(
+                          (t) =>
+                            `<button type="button" class="target-pill ${assignedId === t.id ? 'selected' : ''}" data-dist-card="${esc(cid)}" data-dist-target="${esc(t.id)}">${esc(t.name)}</button>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
+        targetsRow.querySelectorAll('[data-dist-card]').forEach((btn) => {
+          btn.onclick = () => {
+            d.distributeTargets[btn.dataset.distCard] = btn.dataset.distTarget;
+            sfx.pop();
+            renderPickerModal(room, game);
+          };
+        });
+      }
+    } else if (d.onlySoaps) {
+      $('picker-title').textContent = `${d.card.name} — choisis une Savonnette`;
+      $('picker-subtitle').textContent = 'Clique sur la Savonnette à défausser sans perdre.';
+    } else if (maxOwn === 1) {
+      $('picker-title').textContent = `${d.card.name} — choisis 1 carte${targetObj ? ` pour ${targetObj.name}` : ''}`;
+      $('picker-subtitle').textContent = 'Clique sur la carte de ta main que tu veux donner.';
+    } else {
+      $('picker-title').textContent = `${d.card.name} — choisis 1 à ${maxOwn} carte(s)${targetObj ? ` pour ${targetObj.name}` : ''}`;
+      $('picker-subtitle').textContent = `Sélectionne les cartes à ${d.card.type === 'drugs' ? 'échanger' : 'donner'} puis clique sur Valider.`;
+    }
+
+    $('picker-cards-grid').innerHTML = remaining
+      .map((c) => renderCardHtml(c, d.chosenCardIds.includes(c.id) ? 'interactive selected-main' : 'interactive'))
+      .join('');
+
+    actionsRow.classList.remove('hidden');
+    actionsRow.innerHTML = `
+      ${
+        maxOwn > 1
+          ? `<button id="btn-picker-confirm" type="button" class="btn btn-crimson" ${isDraftReady(d, game) ? '' : 'disabled'}>Valider (${d.chosenCardIds.length}/${maxOwn})</button>`
+          : ''
+      }
+      <button id="btn-picker-cancel" type="button" class="btn btn-paper">Annuler</button>
+    `;
+
+    const confirmBtn = $('btn-picker-confirm');
+    if (confirmBtn) confirmBtn.onclick = () => sendPlayDraft();
+    $('btn-picker-cancel').onclick = () => {
+      d.pickingOwnCards = false;
+      d.chosenCardIds = [];
+      d.distributeTargets = {};
+      sfx.pop();
+      renderGame();
+    };
+
+    modal.classList.remove('hidden');
+    return;
+  }
+
+  actionsRow.classList.add('hidden');
+  actionsRow.innerHTML = '';
+
   if (!p || p.actorId !== room.meId || !['robin', 'judge', 'sewage_pick', 'director', 'chain_gang'].includes(p.type)) {
     state.chainKeepCardId = null;
     state.chainTargetId = null;
@@ -1747,6 +1823,13 @@ function bindEvents() {
   $('btn-toggle-log').onclick = () => $('log-drawer').classList.toggle('hidden');
   $('btn-close-log').onclick = () => $('log-drawer').classList.add('hidden');
 
+  $('btn-hide-hand').onclick = () => {
+    state.hideHand = !state.hideHand;
+    localStorage.setItem('savon_hide_hand', state.hideHand ? '1' : '0');
+    sfx.pop();
+    renderGame();
+  };
+
   $('btn-sort-hand').onclick = () => {
     state.sortHand = !state.sortHand;
     localStorage.setItem('savon_sort', state.sortHand ? '1' : '0');
@@ -1867,6 +1950,12 @@ function bindEvents() {
 
   // clicking cards in my hand
   $('my-hand').addEventListener('click', (e) => {
+    if (state.hideHand) {
+      if (e.target.closest('.game-card')) {
+        showToast('Tes cartes sont masquées — clique sur AFFICHER pour jouer.');
+      }
+      return;
+    }
     const cardEl = e.target.closest('.game-card');
     if (!cardEl || !state.room?.game) return;
     const game = state.room.game;
@@ -1875,42 +1964,21 @@ function bindEvents() {
     const card = game.myHand.find((c) => c.id === cardEl.dataset.cardId);
     if (!card) return;
 
-    // multi-card or secondary card selection
-    if (state.draft && state.draft.cardId !== card.id && state.draft.minOwnCards > 0 && !state.draft.effectIgnored) {
-      if (state.draft.onlySoaps && card.type !== 'soap') {
-        return showToast('Choisis une carte Savonnette de ta main !');
-      }
-      const idx = state.draft.chosenCardIds.indexOf(card.id);
-      const maxOwn = getEffectiveMaxOwnCards(state.draft, game);
-      if (idx !== -1) {
-        state.draft.chosenCardIds.splice(idx, 1);
-        delete state.draft.distributeTargets[card.id];
-      } else if (maxOwn === 1) {
-        state.draft.chosenCardIds = [card.id];
-        if (state.draft.isDistribute && state.draft.validTargets.length === 1) {
-          state.draft.distributeTargets[card.id] = state.draft.validTargets[0].id;
-        }
-      } else if (state.draft.chosenCardIds.length < maxOwn) {
-        state.draft.chosenCardIds.push(card.id);
-        if (state.draft.isDistribute && state.draft.validTargets.length === 1) {
-          state.draft.distributeTargets[card.id] = state.draft.validTargets[0].id;
-        }
-      } else {
-        return showToast(`Maximum ${maxOwn} carte(s) pour cet effet.`);
-      }
-      sfx.pop();
-      renderGame();
-      return;
-    }
-
     if (game.chainedCardId && card.id !== game.chainedCardId) {
       return showToast('Tu dois jouer la carte que tu viens de récupérer !');
     }
 
     // click selected card again to confirm
     if (state.draft && state.draft.cardId === card.id) {
-      if (isDraftReady(state.draft, game)) sendPlayDraft();
-      else if (!game.chainedCardId) {
+      if (isStep1Ready(state.draft)) {
+        if (state.draft.minOwnCards > 0 && !state.draft.effectIgnored) {
+          state.draft.pickingOwnCards = true;
+          sfx.pop();
+          renderGame();
+        } else {
+          sendPlayDraft();
+        }
+      } else if (!game.chainedCardId) {
         state.draft = null;
         renderGame();
       }
@@ -1927,12 +1995,40 @@ function bindEvents() {
     renderGame();
   });
 
-  // picker modal clicks (Juge / Remontée d'égouts / Directeur / Robin des Doigts)
+  // picker modal clicks (own-card step 2 or Juge / Remontée d'égouts / Directeur / Robin / Chain Gang)
   $('picker-cards-grid').addEventListener('click', (e) => {
     const el = e.target.closest('.game-card');
-    if (!el || !state.room?.game?.pending) return;
-    const pType = state.room.game.pending.type;
+    if (!el || !state.room?.game) return;
     const cid = el.dataset.cardId;
+
+    if (state.draft && state.draft.pickingOwnCards && !state.room.game.pending) {
+      const d = state.draft;
+      const maxOwn = getEffectiveMaxOwnCards(d, state.room.game);
+      if (maxOwn === 1) {
+        d.chosenCardIds = [cid];
+        sfx.cardPlay();
+        sendPlayDraft();
+        return;
+      }
+      const idx = d.chosenCardIds.indexOf(cid);
+      if (idx !== -1) {
+        d.chosenCardIds.splice(idx, 1);
+        delete d.distributeTargets[cid];
+      } else if (d.chosenCardIds.length < maxOwn) {
+        d.chosenCardIds.push(cid);
+        if (d.isDistribute && d.validTargets.length === 1) {
+          d.distributeTargets[cid] = d.validTargets[0].id;
+        }
+      } else {
+        return showToast(`Maximum ${maxOwn} carte(s) pour cet effet.`);
+      }
+      sfx.pop();
+      renderPickerModal(state.room, state.room.game);
+      return;
+    }
+
+    if (!state.room.game.pending) return;
+    const pType = state.room.game.pending.type;
     sfx.cardPlay();
 
     if (pType === 'robin') {

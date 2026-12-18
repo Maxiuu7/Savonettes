@@ -261,7 +261,7 @@ async function runHttpSmokeTest() {
 
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
-  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft', 'select-named-type', 'btn-bar-autrou']);
+  const dynamicIds = new Set(['btn-reopen-gameover', 'btn-confirm-play', 'btn-cancel-draft', 'select-named-type', 'btn-bar-autrou', 'btn-picker-confirm', 'btn-picker-cancel']);
   const jsIds = [...appJs.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
   const missing = jsIds.filter((id) => !htmlIds.has(id) && !dynamicIds.has(id));
   assert.deepStrictEqual(missing, [], `Missing HTML IDs: ${missing.join(', ')}`);

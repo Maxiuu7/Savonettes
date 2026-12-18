@@ -636,6 +636,15 @@ html, body {
   background: #3b332d;
 }
 
+.hud-chip.is-active {
+  background: var(--mustard);
+  color: var(--ink);
+}
+
+.hud-chip.is-active:hover {
+  background: #ebd055;
+}
+
 .hud-chip-code {
   background: var(--mustard);
   color: var(--ink);
@@ -658,6 +667,19 @@ html, body {
 .hud-danger:hover {
   background: var(--crimson);
   color: #fff;
+}
+
+.game-card.card-masked {
+  padding: 0;
+  overflow: hidden;
+  background: #1e2024;
+  cursor: not-allowed;
+}
+
+.game-card.card-masked svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 /* ARENA */
