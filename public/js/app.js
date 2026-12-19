@@ -561,7 +561,17 @@ function isDraftReady(draft, game) {
 function sendPlayDraft() {
   if (!state.draft || !state.room || !state.room.game) return;
   const game = state.room.game;
-  if (!isDraftReady(state.draft, game)) return;
+  if (!isDraftReady(state.draft, game)) {
+    showToast('Sélection incomplète.');
+    return;
+  }
+  if (!socket.connected) {
+    showToast('Connexion perdue, reconnexion en cours…');
+    return;
+  }
+
+  const confirmBtn = $('btn-picker-confirm');
+  if (confirmBtn) confirmBtn.disabled = true;
 
   const d = state.draft;
   const cardNode = document.querySelector(`#my-hand [data-card-id="${CSS.escape(d.cardId)}"]`);
@@ -585,8 +595,14 @@ function sendPlayDraft() {
 
   state.freshCardIds.clear();
   socket.emit('play_card', payload, (res) => {
-    if (res && !res.ok) showToast(res.error || 'Action impossible.');
-    else state.draft = null;
+    if (res && !res.ok) {
+      const btn = $('btn-picker-confirm');
+      if (btn) btn.disabled = false;
+      showToast(res.error || 'Action impossible.');
+    } else {
+      state.draft = null;
+      $('modal-picker').classList.add('hidden');
+    }
   });
 }
 
@@ -1325,16 +1341,6 @@ function renderPickerModal(room, game) {
       <button id="btn-picker-cancel" type="button" class="btn btn-paper">Annuler</button>
     `;
 
-    const confirmBtn = $('btn-picker-confirm');
-    if (confirmBtn) confirmBtn.onclick = () => sendPlayDraft();
-    $('btn-picker-cancel').onclick = () => {
-      d.pickingOwnCards = false;
-      d.chosenCardIds = [];
-      d.distributeTargets = {};
-      sfx.pop();
-      renderGame();
-    };
-
     modal.classList.remove('hidden');
     return;
   }
@@ -1993,6 +1999,23 @@ function bindEvents() {
     state.draft = buildDraftForCard(card, game, state.room.meId);
     sfx.pop();
     renderGame();
+  });
+
+  // picker actions (Valider / Annuler) via delegation so room_state re-renders never drop taps
+  $('picker-actions-row').addEventListener('click', (e) => {
+    if (e.target.closest('#btn-picker-confirm')) {
+      if (state.draft && state.draft.pickingOwnCards && !state.room?.game?.pending) {
+        sendPlayDraft();
+      }
+      return;
+    }
+    if (e.target.closest('#btn-picker-cancel') && state.draft) {
+      state.draft.pickingOwnCards = false;
+      state.draft.chosenCardIds = [];
+      state.draft.distributeTargets = {};
+      sfx.pop();
+      renderGame();
+    }
   });
 
   // picker modal clicks (own-card step 2 or Juge / Remontée d'égouts / Directeur / Robin / Chain Gang)
