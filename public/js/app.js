@@ -601,7 +601,7 @@ function sendPlayDraft() {
       showToast(res.error || 'Action impossible.');
     } else {
       state.draft = null;
-      $('modal-picker').classList.add('hidden');
+      if (state.room?.game) renderPickerModal(state.room, state.room.game);
     }
   });
 }
@@ -1085,7 +1085,7 @@ function renderMyZone(room, game, newestArrivedCardId = null) {
     });
   }
 
-  const useCurvedFan = displayCards.length <= 7;
+  const useCurvedFan = displayCards.length <= 7 && window.innerWidth > 820;
   const mid = (displayCards.length - 1) / 2;
 
   trackEl.innerHTML = displayCards
@@ -1124,8 +1124,12 @@ function renderMyZone(room, game, newestArrivedCardId = null) {
       }
 
       if (state.draft) {
-        if (state.draft.cardId === card.id) classes.push('selected-main');
-        if (state.draft.chosenCardIds.includes(card.id)) classes.push('selected-secondary');
+        if (state.draft.cardId === card.id) {
+          classes.push('selected-main');
+          ribbon = 'À JOUER';
+        } else {
+          classes.push('card-dimmed');
+        }
       }
 
       return renderCardHtml(card, classes.join(' '), ribbon, freshLabel, inlineStyle);
@@ -1334,7 +1338,7 @@ function renderPickerModal(room, game) {
     actionsRow.classList.remove('hidden');
     actionsRow.innerHTML = `
       ${
-        maxOwn > 1
+        maxOwn > 1 || d.isDistribute
           ? `<button id="btn-picker-confirm" type="button" class="btn btn-crimson" ${isDraftReady(d, game) ? '' : 'disabled'}>Valider (${d.chosenCardIds.length}/${maxOwn})</button>`
           : ''
       }
@@ -2027,7 +2031,7 @@ function bindEvents() {
     if (state.draft && state.draft.pickingOwnCards && !state.room.game.pending) {
       const d = state.draft;
       const maxOwn = getEffectiveMaxOwnCards(d, state.room.game);
-      if (maxOwn === 1) {
+      if (maxOwn === 1 && !d.isDistribute) {
         d.chosenCardIds = [cid];
         sfx.cardPlay();
         sendPlayDraft();

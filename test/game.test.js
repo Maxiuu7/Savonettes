@@ -219,10 +219,72 @@ function runEngineTests() {
   assert.strictEqual(playAuTrouReaction(gCancel, 'p2').ok, true);
   assert.strictEqual(gCancel.status, 'playing');
 
-  // simulate 100 complete bot games across 3-6 players
+  // test Drogue 3/3 swap
+  const gDrugs = createGame(makePlayers(3), {}, 'p1');
+  gDrugs.players[0].hand = [
+    { id: 'dr1', type: 'drugs', name: 'Drogue', category: 'khaki' },
+    { id: 'a1', type: 'cop', name: 'Flic', category: 'yellow' },
+    { id: 'a2', type: 'shank', name: 'Surin', category: 'red' },
+    { id: 'a3', type: 'soap', name: 'Savonnette', category: 'soap' },
+  ];
+  gDrugs.players[1].hand = [
+    { id: 'b1', type: 'cop', name: 'Flic', category: 'yellow' },
+    { id: 'b2', type: 'shank', name: 'Surin', category: 'red' },
+    { id: 'b3', type: 'gun', name: 'Pistolet', category: 'red' },
+  ];
+  assert.strictEqual(
+    playCard(gDrugs, 'p1', { cardId: 'dr1', targetId: 'p2', chosenCardIds: ['a1', 'a2', 'a3'] }).ok,
+    true
+  );
+  assert.strictEqual(gDrugs.players[0].hand.length, 3);
+  assert.strictEqual(gDrugs.players[1].hand.length, 3);
+  assert(gDrugs.players[1].hand.some((c) => c.id === 'a3'), 'p2 should receive a3');
+
+  // test Protection rapprochée multi-target distribution across p2 and p3
+  const gClose = createGame(makePlayers(3), {}, 'p1');
+  gClose.players[0].hand = [
+    { id: 'cp1', type: 'close_protection', name: 'Protection rapprochée', category: 'blue' },
+    { id: 'g1', type: 'cop', name: 'Flic', category: 'yellow' },
+    { id: 'g2', type: 'soap', name: 'Savonnette', category: 'soap' },
+  ];
+  gClose.players[1].hand = [{ id: 'x1', type: 'shank', name: 'Surin', category: 'red' }];
+  gClose.players[2].hand = [{ id: 'y1', type: 'shank', name: 'Surin', category: 'red' }];
+  assert.strictEqual(
+    playCard(gClose, 'p1', {
+      cardId: 'cp1',
+      assignments: [
+        { cardId: 'g1', targetId: 'p2' },
+        { cardId: 'g2', targetId: 'p3' },
+      ],
+    }).ok,
+    true
+  );
+  assert(gClose.players[1].hand.some((c) => c.id === 'g1'), 'p2 receives g1');
+  assert(gClose.players[2].hand.some((c) => c.id === 'g2'), 'p3 receives g2');
+
+  // test Le Juge pending view + serialization
+  const gJudge = createGame(makePlayers(3), {}, 'p1');
+  gJudge.players[0].hand = [{ id: 'jg1', type: 'judge', name: 'Le Juge', category: 'plum' }];
+  assert.strictEqual(playCard(gJudge, 'p1', { cardId: 'jg1' }).ok, true);
+  assert.strictEqual(gJudge.pending.type, 'judge');
+  const judgeView = serializeGameForPlayer(gJudge, 'p1');
+  assert(judgeView.pending && judgeView.pending.type === 'judge' && judgeView.pending.deckOptions.length > 0);
+  const pickId = judgeView.pending.deckOptions[0].id;
+  assert.strictEqual(resolvePilePick(gJudge, 'p1', pickId).ok, true);
+  assert.strictEqual(gJudge.chainedCardId, pickId);
+
+  // test 10-player DLC game deals 4 cards each + 1 bonus Savonnette to starter (41 dealt, 36 remaining)
+  const g10 = createGame(makePlayers(10), { includeDeathRow: true }, 'p1');
+  assert.strictEqual(g10.players.length, 10);
+  assert.strictEqual(g10.players[0].hand.length, 5, 'starter gets 4 cards + 1 bonus Savonnette');
+  assert(g10.players.slice(1).every((p) => p.hand.length === 4), 'other 9 players get 4 cards each');
+  assert.strictEqual(g10.deck.length, 36);
+
+  // simulate 100 complete bot games across 3-10 players
   for (let i = 0; i < 100; i++) {
-    const count = 3 + (i % 4);
-    const sim = createGame(makePlayers(count), { includeDeathRow: i % 2 === 0 }, null);
+    const count = i % 10 === 0 ? 10 : 3 + (i % 6);
+    const includeDeathRow = count > 8 ? true : i % 2 === 0;
+    const sim = createGame(makePlayers(count), { includeDeathRow }, null);
     let steps = 0;
     while (sim.status === 'playing' && steps < 600) {
       steps++;
